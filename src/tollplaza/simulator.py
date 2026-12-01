@@ -1,0 +1,154 @@
+"""
+Toll plaza discrete-event simulation engine (SimPy).
+
+Public API (everything a notebook or visualiser needs):
+
+    sim = Simulator(etc_adoption_rate=0.8, peak_mean=2, num_manual=2, num_etc=2)
+    results = sim.run()            # dict of all output statistics
+    print(sim.summary())           # human-readable report
+
+Experimental factors map to constructor arguments:
+    * number of manual booths      -> num_manual
+    * ETC adoption rate            -> etc_adoption_rate
+    * lane configuration           -> num_hybrid (lanes serving both classes)
+    * peak-hour traffic intensity  -> peak_mean
+    * maintenance closure          -> simply one fewer booth/gate
+                                      (num_manual - 1 or num_etc - 1)
+
+For visualisation, pass `on_event=callback`. The callback is invoked as
+    callback(event, time, vehicle, booth)
+with event in {"arrival", "start_service", "departure"}. The simulation can
+also be advanced in steps: sim.run(until=t) may be called repeatedly with an
+increasing t, and sim.snapshot() returns the live state of every lane.
+"""
+
+import random
+
+import simpy
+
+from .plaza import TollPlaza
+from .vehicle import Vehicle
+
+
+class Simulator:
+
+    # Fixed (non-experimental) model constants
+    OFF_PEAK_MEAN = 8                 # mean interarrival time, seconds
+    ETC_SERVICE = (2, 4)              # uniform(low, high)
+    MANUAL_SERVICE = (8, 25, 14)      # triangular(low, high, mode)
+
+    def __init__(self,
+                 simulation_time=12 * 3600,
+                 peak_duration=2 * 3600,
+                 peak_mean=3,
+                 etc_adoption_rate=0.60,
+                 num_manual=3,
+                 num_etc=2,
+                 num_hybrid=0,
+                 seed=42,
+                 on_event=None):
+
+        self.simulation_time = simulation_time
+        self.peak_duration = peak_duration
+        self.peak_mean = peak_mean
+        self.etc_adoption_rate = etc_adoption_rate
+        self.num_manual = num_manual
+        self.num_etc = num_etc
+        self.num_hybrid = num_hybrid
+        self.seed = seed
+        self.on_event = on_event
+
+        self.env = None
+        self.plaza = None
+        self.rng = None
+
+    # ---------- setup ----------
+
+    def build(self):
+        """(Re)create the environment, plaza and arrival process."""
+        self.rng = random.Random(self.seed)    # isolated RNG -> reproducible runs
+        self.env = simpy.Environment()
+        self.plaza = TollPlaza(
+            self.env,
+            self.num_manual, self.num_etc, self.num_hybrid,
+            service_time_fn=self._service_time,
+            on_event=self.on_event,
+        )
+        self.env.process(self._arrivals())
+        return self
+
+    def _service_time(self, vehicle, booth):
+        # Service time depends on the vehicle's payment type, so a hybrid
+        # lane serves each class at that class's own speed.
+        if vehicle.etc_equipped:
+            return self.rng.uniform(*self.ETC_SERVICE)
+        low, high, mode = self.MANUAL_SERVICE
+        return self.rng.triangular(low, high, mode)
+
+    def _arrivals(self):
+        vehicle_id = 0
+        while True:
+            mean = (self.peak_mean if self.env.now < self.peak_duration
+                    else self.OFF_PEAK_MEAN)
+            yield self.env.timeout(self.rng.expovariate(1 / mean))
+
+            vehicle_id += 1
+            vehicle = Vehicle(
+                vehicle_id=vehicle_id,
+                etc_equipped=self.rng.random() < self.etc_adoption_rate,
+                arrival_time=self.env.now,
+            )
+            self.env.process(self.plaza.handle_vehicle(vehicle))
+
+    # ---------- run control ----------
+
+    def run(self, until=None):
+        """Run to `until` (default: simulation_time) and return the results.
+        Can be called repeatedly with increasing `until` to step through time."""
+        if self.env is None:
+            self.build()
+        self.env.run(until=self.simulation_time if until is None else until)
+        return self.results()
+
+    def results(self):
+        return self.plaza.results()
+
+    def snapshot(self):
+        return self.plaza.snapshot()
+
+    # ---------- reporting ----------
+
+    def summary(self):
+        r = self.results()
+        lines = [
+            "=" * 65,
+            "TOLL PLAZA SIMULATION RESULTS".center(65),
+            "=" * 65,
+            f"Simulated time:            {r['simulation_time']:.0f} s",
+            f"Vehicles arrived / served: {r['total_arrivals']} / {r['total_served']}",
+            f"Still inside at end:       {r['vehicles_inside_at_end']}",
+            f"Avg vehicles inside:       {r['avg_vehicles_inside']:.2f}",
+            f"Max total queue:           {r['max_total_queue']}",
+            "",
+        ]
+        for kind in ("MANUAL", "ETC"):
+            lines.append(
+                f"{kind:<7} avg wait {r['avg_wait'][kind]:7.2f} s | "
+                f"wait > 120 s: {100 * r['frac_wait_over_120'][kind]:5.2f}% | "
+                f"started service: {r['vehicles_started_service'][kind]}"
+            )
+        lines.append(f"ALL     wait > 120 s: {100 * r['frac_wait_over_120']['ALL']:.2f}%")
+        lines += ["", f"{'Booth':<12}{'Avg Q':>10}{'Max Q':>8}{'Util':>10}{'Served':>9}"]
+        for bid, b in r["booths"].items():
+            lines.append(
+                f"{bid:<12}{b['avg_queue']:>10.2f}{b['max_queue']:>8}"
+                f"{100 * b['utilization']:>9.1f}%{b['served']:>9}"
+            )
+        lines.append("=" * 65)
+        return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    sim = Simulator()
+    sim.run()
+    print(sim.summary())
