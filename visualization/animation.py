@@ -1,0 +1,327 @@
+r"""First 2D viewer: advance the public Simulator API and draw its snapshots.
+
+Run from the repository root:
+    .venv\Scripts\python.exe visualization/animation.py
+"""
+
+import argparse
+import math
+from dataclasses import dataclass
+from pathlib import Path
+
+from tollplaza import Simulator
+
+
+class AnimationState:
+    """Keep simulation time and payment colours outside the drawing code."""
+
+    def __init__(self, duration=600, seed=42, drain=True):
+        if not math.isfinite(duration) or duration <= 0:
+            raise ValueError("Duration must be a positive, finite number of seconds.")
+        self.duration = duration
+        self.seed = seed
+        self.drain = drain
+        self.reset()
+
+    def _on_event(self, event, time, vehicle, booth):
+        # Copy only the value needed by the viewer, not mutable model objects.
+        self.events.append((event, time, vehicle.vehicle_id, vehicle.kind, booth.booth_id))
+        if event == "arrival":
+            self.payment_types[vehicle.vehicle_id] = vehicle.kind
+        elif event == "departure":
+            self.payment_types.pop(vehicle.vehicle_id, None)
+
+    def reset(self):
+        self.time = 0.0
+        self.payment_types = {}
+        self.events = []
+        self.sim = Simulator(
+            simulation_time=self.duration, seed=self.seed, on_event=self._on_event
+        ).build()
+
+    def advance(self, seconds):
+        """Close arrivals at duration, then optionally finish admitted cars."""
+        if not math.isfinite(seconds) or seconds < 0:
+            raise ValueError("Time increments must be finite and non-negative.")
+        if self.finished:
+            return
+        target = self.time + seconds
+        if not self.drain:
+            target = min(self.duration, target)
+        if target > self.time:
+            results = self.sim.run(until=target, drain=self.drain)
+            self.time = results["elapsed_time"]
+
+    @property
+    def finished(self):
+        if self.drain:
+            return self.results()["drain_complete"]
+        return self.time >= self.duration
+
+    def snapshot(self):
+        return self.sim.snapshot()
+
+    def results(self):
+        return self.sim.results()
+
+
+@dataclass
+class CarMotion:
+    """Presentation-only interpolation; never feeds back into SimPy."""
+
+    kind: str
+    booth_id: str
+    start_x: float
+    target_x: float
+    started_at: float
+    duration: float = 1.0
+    exiting: bool = False
+
+    def position(self, time):
+        progress = min(1.0, max(0.0, (time - self.started_at) / self.duration))
+        eased = progress * progress * (3 - 2 * progress)
+        return self.start_x + (self.target_x - self.start_x) * eased
+
+    def retarget(self, target, time):
+        if target != self.target_x:
+            self.start_x = self.position(time)
+            self.target_x = target
+            self.started_at = time
+
+
+class MotionLayout:
+    """Track visible cars and short exit transitions using copied events."""
+
+    SERVICE_X = 18.1
+    EXIT_X = 25.1
+
+    def __init__(self, visible_queue=8):
+        self.visible_queue = visible_queue
+        self.cars = {}
+        self.event_cursor = 0
+
+    def update(self, state, lanes, display_time=None):
+        display_time = state.time if display_time is None else display_time
+        latest = {}
+        for event, time, vid, kind, booth_id in state.events[self.event_cursor:]:
+            latest[vid] = time
+            if event == "departure":
+                # The vehicle has already left the simulation. Only its short
+                # exit drawing remains, with colour copied before deletion.
+                self.cars[vid] = CarMotion(kind, booth_id, self.SERVICE_X,
+                                          self.EXIT_X, time, exiting=True)
+        self.event_cursor = len(state.events)
+
+        targets = {}
+        for lane in lanes:
+            for vid in lane["in_service"]:
+                targets[vid] = (self.SERVICE_X, lane["booth_id"])
+            for position, vid in enumerate(lane["queue"][:self.visible_queue]):
+                targets[vid] = (15.7 - 1.8 * position, lane["booth_id"])
+
+        for vid in list(self.cars):
+            car = self.cars[vid]
+            exit_finished = car.exiting and display_time >= car.started_at + car.duration
+            outside_visible_queue = not car.exiting and vid not in targets
+            if exit_finished or outside_visible_queue:
+                del self.cars[vid]
+
+        for vid, (target, booth_id) in targets.items():
+            if vid not in self.cars:
+                # A car with no queue approaches the gate from the front queue
+                # position. A new waiting car enters from the left of its lane.
+                origin = 15.7 if target == self.SERVICE_X else 0.8
+                self.cars[vid] = CarMotion(state.payment_types[vid], booth_id,
+                                          origin, target, latest.get(vid, state.time))
+            else:
+                self.cars[vid].retarget(target, state.time)
+
+
+class TollPlazaViewer:
+    """A schematic of actual queue positions, not a physical traffic model."""
+
+    INTERVAL_MS = 33
+    VISIBLE_QUEUE = 8
+    COLOURS = {"MANUAL": "#f3ad42", "ETC": "#51b5f5"}
+
+    def __init__(self, state, speed=5):
+        import matplotlib.pyplot as plt
+        from matplotlib.widgets import Button, Slider
+
+        if not math.isfinite(speed) or not 1 <= speed <= 60:
+            raise ValueError("Playback speed must be between 1 and 60.")
+        self.state = state
+        self.speed = speed
+        self.running = True
+        self.animation = None
+        self.motion = MotionLayout(self.VISIBLE_QUEUE)
+        self.visual_time = 0.0
+        self.fig = plt.figure(figsize=(13, 7), facecolor="#f4f7fb")
+        self.ax = self.fig.add_axes([0.06, 0.24, 0.88, 0.56])
+        self.fig.suptitle("TOLL PLAZA", x=0.06, y=0.97, ha="left",
+                          fontsize=24, fontweight="bold", color="#17263b")
+        self.fig.text(0.06, 0.90,
+                      "Live SimPy state  |  3 manual booths + 2 ETC gates  |  Seed "
+                      + str(state.seed), fontsize=11, color="#46576d")
+        self.stats_text = self.fig.text(0.06, 0.84, "", fontsize=12, color="#17263b")
+        self.phase_text = self.fig.text(0.06, 0.805, "", fontsize=10, color="#46576d")
+        self.fig.text(0.06, 0.18,
+                      "Amber = cash/card    Blue = ETC    Numbers on cars = vehicle IDs",
+                      fontsize=10, color="#46576d")
+        self.fig.text(0.06, 0.145,
+                      "Motion is schematic; counters follow SimPy. Cars exiting the toll are already counted as departed.",
+                      fontsize=9, color="#62738a")
+
+        self.pause_button = Button(self.fig.add_axes([0.06, 0.055, 0.11, 0.055]), "Pause")
+        self.reset_button = Button(self.fig.add_axes([0.19, 0.055, 0.11, 0.055]), "Reset")
+        self.speed_slider = Slider(self.fig.add_axes([0.48, 0.07, 0.38, 0.025]),
+                                   "Speed", 1, 60, valinit=speed, valfmt="%0.0fx", valstep=1)
+        self.pause_button.on_clicked(self.toggle_pause)
+        self.reset_button.on_clicked(self.reset)
+        self.speed_slider.on_changed(self.set_speed)
+        self.render()
+
+    def set_speed(self, value):
+        self.speed = value
+
+    def toggle_pause(self, event=None):
+        if self.state.finished and not self.motion.cars:
+            return
+        self.running = not self.running
+        self.pause_button.label.set_text("Pause" if self.running else "Resume")
+        self.fig.canvas.draw_idle()
+
+    def reset(self, event=None):
+        self.state.reset()
+        self.motion = MotionLayout(self.VISIBLE_QUEUE)
+        self.visual_time = 0.0
+        self.running = True
+        self.pause_button.label.set_text("Pause")
+        self.render()
+        self.fig.canvas.draw_idle()
+
+    def _draw_car(self, x, y, vehicle_id, kind):
+        from matplotlib.patches import FancyBboxPatch, Rectangle
+
+        colour = self.COLOURS[kind]
+        self.ax.add_patch(FancyBboxPatch(
+            (x - 0.62, y - 0.20), 1.24, 0.40,
+            boxstyle="round,pad=0.02,rounding_size=0.10",
+            facecolor=colour, edgecolor="#17263b", linewidth=1.1, zorder=3))
+        for wheel_x in (x - 0.43, x + 0.30):
+            for wheel_y in (y - 0.25, y + 0.19):
+                self.ax.add_patch(Rectangle((wheel_x, wheel_y), 0.18, 0.06,
+                                            facecolor="#17263b", zorder=4))
+        self.ax.text(x, y, str(vehicle_id), ha="center", va="center",
+                     fontsize=8, color="#17263b", zorder=5)
+
+    def render(self):
+        from matplotlib.patches import Rectangle
+
+        lanes = self.state.snapshot()
+        self.visual_time = max(self.visual_time, self.state.time)
+        self.motion.update(self.state, lanes, self.visual_time)
+        results = self.state.results()
+        self.ax.clear()
+        self.ax.set_xlim(-3.8, 29.2)
+        self.ax.set_ylim(-0.65, len(lanes) - 0.35)
+        self.ax.set_axis_off()
+        for row, lane in enumerate(lanes):
+            y = len(lanes) - row - 1
+            self.ax.add_patch(Rectangle((0, y - 0.43), 25.8, 0.86,
+                                        facecolor="#e1e8f0", edgecolor="none"))
+            self.ax.plot([0, 25.8], [y - 0.43, y - 0.43], "--",
+                         color="#a9b8c9", linewidth=1)
+            self.ax.text(-0.4, y + 0.08, lane["booth_id"].replace("_", " "),
+                         ha="right", fontsize=11, fontweight="bold", color="#17263b")
+            self.ax.text(-0.4, y - 0.20, "CASH / CARD" if lane["type"] == "MANUAL" else "ETC TAG",
+                         ha="right", fontsize=8, color="#62738a")
+            self.ax.add_patch(Rectangle((19.1, y - 0.37), 1.2, 0.74,
+                                        facecolor="#df7d79" if lane["busy"] else "#8dceb5",
+                                        edgecolor="#62738a"))
+            self.ax.text(19.7, y, "TOLL", ha="center", va="center", fontsize=8)
+            self.ax.text(26.1, y + 0.08, "BUSY" if lane["busy"] else "IDLE",
+                         fontsize=9, fontweight="bold", color="#17263b")
+            self.ax.text(26.1, y - 0.20, f"Waiting: {lane['queue_length']}",
+                         fontsize=9, color="#46576d")
+            self.ax.annotate("", xy=(25.4, y), xytext=(22, y),
+                             arrowprops={"arrowstyle": "->", "color": "#a9b8c9"})
+            hidden = lane["queue_length"] - self.VISIBLE_QUEUE
+            if hidden > 0:
+                self.ax.text(0.25, y, f"+{hidden}", fontsize=9, color="#17263b")
+
+        lane_y = {lane["booth_id"]: len(lanes) - row - 1 for row, lane in enumerate(lanes)}
+        for vid, car in self.motion.cars.items():
+            self._draw_car(car.position(self.visual_time), lane_y[car.booth_id], vid, car.kind)
+
+        seconds = int(self.state.time)
+        clock = f"{seconds // 3600:02}:{seconds % 3600 // 60:02}:{seconds % 60:02}"
+        phase = "PEAK" if self.state.time < 2 * 3600 else "OFF-PEAK"
+        if self.state.finished:
+            status = "Finished - all admitted cars served" if self.state.drain else "Stopped at cutoff"
+        elif results["arrivals_closed"]:
+            status = "Arrivals closed - finishing remaining cars"
+        else:
+            status = f"{phase} - accepting arrivals until {self.state.duration:g} s"
+        self.phase_text.set_text(status)
+        self.stats_text.set_text(
+            f"Time {clock}  |  Arrived {results['total_arrivals']}"
+            f"  |  Departed {results['total_served']}"
+            f"  |  Inside {results['vehicles_inside_at_end']}")
+        return []
+
+    def frame(self, frame_number):
+        if self.running:
+            step = self.speed * self.INTERVAL_MS / 1000
+            if not self.state.finished:
+                self.state.advance(step)
+                self.visual_time = self.state.time
+            else:
+                # Let the last decorative exit finish without advancing SimPy
+                # or adding overtime to the observation statistics.
+                self.visual_time += step
+            self.render()
+            if self.state.finished and (not self.state.drain or not self.motion.cars):
+                self.running = False
+                self.pause_button.label.set_text("Finished")
+        return []
+
+    def show(self):
+        import matplotlib.pyplot as plt
+        from matplotlib.animation import FuncAnimation
+
+        self.animation = FuncAnimation(self.fig, self.frame, init_func=self.render,
+                                       interval=self.INTERVAL_MS, blit=False,
+                                       cache_frame_data=False)
+        plt.show()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--duration", type=float, default=600, help="Arrival cutoff in seconds (default: 600); then drain remaining cars")
+    parser.add_argument("--no-drain", action="store_true", help="Stop at the cutoff with remaining cars still inside")
+    parser.add_argument("--speed", type=float, default=5, help="Simulated seconds per nominal playback second, 1-60")
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--preview", type=Path, help="Save a still PNG instead of opening a window")
+    parser.add_argument("--preview-time", type=float, default=60, help="Simulation time for a still preview")
+    args = parser.parse_args()
+    if args.preview is not None:
+        import matplotlib
+        matplotlib.use("Agg")
+    try:
+        state = AnimationState(args.duration, args.seed, drain=not args.no_drain)
+        viewer = TollPlazaViewer(state, args.speed)
+        if args.preview is not None:
+            state.advance(args.preview_time)
+            viewer.render()
+            args.preview.parent.mkdir(parents=True, exist_ok=True)
+            viewer.fig.savefig(args.preview, dpi=150)
+            print(f"Saved preview: {args.preview.resolve()}")
+        else:
+            viewer.show()
+    except ValueError as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()
