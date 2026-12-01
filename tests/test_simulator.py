@@ -1,4 +1,5 @@
 from tollplaza import Simulator
+import pytest
 
 
 def test_runs_and_conserves_vehicles():
@@ -26,3 +27,61 @@ def test_event_callback_and_stepping():
     sim.run()
     assert {"arrival", "start_service", "departure"} <= set(events)
     assert len(snap) == 5
+
+
+def fixed_day(monkeypatch, duration=4):
+    """Three manual arrivals at 1, 2, 3; each service takes ten seconds."""
+    class FixedServiceSimulator(Simulator):
+        def _service_time(self, vehicle, booth):
+            return 10
+
+    sim = FixedServiceSimulator(simulation_time=duration, num_manual=1,
+                                num_etc=0, etc_adoption_rate=0).build()
+    gaps = iter([1, 1, 1, 100])
+    monkeypatch.setattr(sim.rng, "expovariate", lambda rate: next(gaps))
+    return sim
+
+
+def test_drain_completes_cohort_but_freezes_observation_statistics(monkeypatch):
+    sim = fixed_day(monkeypatch)
+    closing = sim.run()
+    assert closing["total_arrivals"] == closing["vehicles_inside_at_end"] == 3
+    result = sim.run(drain=True)
+    assert result["simulation_time"] == 4
+    assert result["elapsed_time"] == 31
+    assert result["drain_time"] == 27
+    assert result["vehicles_inside_at_cutoff"] == 3
+    assert result["total_arrivals"] == result["total_served"] == 3
+    assert result["vehicles_inside_at_end"] == 0
+    assert result["avg_wait"]["MANUAL"] == 9
+    assert result["avg_vehicles_inside"] == 1.5
+    booth = result["booths"]["Manual_1"]
+    assert booth["avg_queue"] == .75
+    assert booth["utilization"] == .75
+    assert booth["avg_queue"] == closing["booths"]["Manual_1"]["avg_queue"]
+    assert all(not lane["busy"] and lane["queue_length"] == 0 for lane in sim.snapshot())
+
+
+def test_stepped_draining_stops_at_last_departure_and_is_repeatable(monkeypatch):
+    sim = fixed_day(monkeypatch)
+    sim.run(until=4, drain=True)
+    result = sim.run(until=20, drain=True)
+    assert result["elapsed_time"] == 20
+    assert result["total_arrivals"] == 3
+    assert result["total_served"] == 1
+    assert not result["drain_complete"]
+    result = sim.run(until=100, drain=True)
+    assert result["elapsed_time"] == 31
+    assert result["drain_complete"]
+    assert sim.run(drain=True) == result
+
+
+@pytest.mark.parametrize("first_gap", [4, 10])
+def test_arrival_at_or_after_cutoff_is_not_admitted(monkeypatch, first_gap):
+    sim = Simulator(simulation_time=4).build()
+    monkeypatch.setattr(sim.rng, "expovariate", lambda rate: first_gap)
+    result = sim.run(drain=True)
+    assert result["total_arrivals"] == result["total_served"] == 0
+    assert result["elapsed_time"] == 4
+    assert result["drain_time"] == 0
+    assert result["drain_complete"]

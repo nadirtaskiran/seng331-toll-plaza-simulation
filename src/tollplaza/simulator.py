@@ -4,7 +4,7 @@ Toll plaza discrete-event simulation engine (SimPy).
 Public API (everything a notebook or visualiser needs):
 
     sim = Simulator(etc_adoption_rate=0.8, peak_mean=2, num_manual=2, num_etc=2)
-    results = sim.run()            # dict of all output statistics
+    results = sim.run(drain=True)  # close arrivals, then finish all admitted cars
     print(sim.summary())           # human-readable report
 
 Experimental factors map to constructor arguments:
@@ -68,14 +68,22 @@ class Simulator:
         """(Re)create the environment, plaza and arrival process."""
         self.rng = random.Random(self.seed)    # isolated RNG -> reproducible runs
         self.env = simpy.Environment()
+        self._arrivals_closed = False
+        self._completed = self.env.event()
         self.plaza = TollPlaza(
             self.env,
             self.num_manual, self.num_etc, self.num_hybrid,
             service_time_fn=self._service_time,
             on_event=self.on_event,
+            observation_time=self.simulation_time,
+            on_empty=self._check_completion,
         )
         self.env.process(self._arrivals())
         return self
+
+    def _check_completion(self):
+        if self._arrivals_closed and self.plaza.vehicles_inside == 0 and not self._completed.triggered:
+            self._completed.succeed()
 
     def _service_time(self, vehicle, booth):
         # Service time depends on the vehicle's payment type, so a hybrid
@@ -90,7 +98,16 @@ class Simulator:
         while True:
             mean = (self.peak_mean if self.env.now < self.peak_duration
                     else self.OFF_PEAK_MEAN)
-            yield self.env.timeout(self.rng.expovariate(1 / mean))
+            gap = self.rng.expovariate(1 / mean)
+            if self.env.now + gap >= self.simulation_time:
+                # Admit vehicles only in [0, simulation_time). Keep a closing
+                # event even if the last vehicle leaves before the cutoff.
+                yield self.env.timeout(self.simulation_time - self.env.now)
+                self.plaza.update()
+                self._arrivals_closed = True
+                self._check_completion()
+                return
+            yield self.env.timeout(gap)
 
             vehicle_id += 1
             vehicle = Vehicle(
@@ -102,16 +119,39 @@ class Simulator:
 
     # ---------- run control ----------
 
-    def run(self, until=None):
-        """Run to `until` (default: simulation_time) and return the results.
-        Can be called repeatedly with increasing `until` to step through time."""
+    def run(self, until=None, drain=False):
+        """Advance the model; arrivals always stop at simulation_time.
+
+        Without drain, stop at `until` (default: simulation_time), as before.
+        With drain=True and no `until`, finish every vehicle admitted before
+        closing. With both arguments, step at most to `until`, stopping early
+        if closing and all services are complete. Time averages always cover
+        the original observation interval, excluding overtime.
+        """
         if self.env is None:
             self.build()
-        self.env.run(until=self.simulation_time if until is None else until)
+        if drain and self._completed.triggered:
+            return self.results()
+        if drain and until is None:
+            self.env.run(until=self._completed)
+        else:
+            target = self.simulation_time if until is None else until
+            if target > self.env.now:
+                if drain and target > self.simulation_time:
+                    limit = self.env.timeout(target - self.env.now)
+                    self.env.run(until=self.env.any_of([limit, self._completed]))
+                else:
+                    self.env.run(until=target)
+            elif target < self.env.now:
+                raise ValueError("Cannot run backwards in time.")
         return self.results()
 
     def results(self):
-        return self.plaza.results()
+        results = self.plaza.results()
+        results["arrival_cutoff"] = self.simulation_time
+        results["arrivals_closed"] = self.env.now >= self.simulation_time
+        results["drain_complete"] = self._completed.triggered
+        return results
 
     def snapshot(self):
         return self.plaza.snapshot()
@@ -124,7 +164,9 @@ class Simulator:
             "=" * 65,
             "TOLL PLAZA SIMULATION RESULTS".center(65),
             "=" * 65,
-            f"Simulated time:            {r['simulation_time']:.0f} s",
+            f"Observation time:         {r['simulation_time']:.0f} s",
+            f"Elapsed incl. draining:   {r['elapsed_time']:.2f} s",
+            f"Extra draining time:      {r['drain_time']:.2f} s",
             f"Vehicles arrived / served: {r['total_arrivals']} / {r['total_served']}",
             f"Still inside at end:       {r['vehicles_inside_at_end']}",
             f"Avg vehicles inside:       {r['avg_vehicles_inside']:.2f}",
@@ -150,5 +192,5 @@ class Simulator:
 
 if __name__ == "__main__":
     sim = Simulator()
-    sim.run()
+    sim.run(drain=True)
     print(sim.summary())

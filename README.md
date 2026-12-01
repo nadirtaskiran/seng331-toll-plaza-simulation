@@ -45,9 +45,31 @@ Notebooks, reports and visualizations use only the public API:
 from tollplaza import Simulator
 
 sim = Simulator(etc_adoption_rate=0.8, peak_mean=2, num_manual=2)
-results = sim.run()           # dict of output statistics
+results = sim.run(drain=True) # finish all vehicles admitted before closing
 print(sim.summary())
 ```
+
+## Closing and finishing the day
+
+New arrivals stop at `simulation_time` (vehicles exactly at the cutoff are not
+admitted). For final experiments, use `sim.run(drain=True)`: every vehicle
+admitted before closing finishes, including any remaining queue.
+For incremental playback use `sim.run(until=t, drain=True)`; once empty after
+closing, the model stops at the actual last departure, even if `t` is later.
+`sim.run()` retains the bounded-run interface for inspecting the closing state.
+
+- `simulation_time`: observed time, capped at the arrival cutoff. All time-average
+  queue/system lengths and booth utilizations use this original interval.
+- `elapsed_time`: model clock, including any work after closing.
+- `drain_time`: extra model time after the observation interval.
+- `vehicles_inside_at_cutoff`: cars remaining at closing (`None` before closing).
+- `vehicles_inside_at_end`: cars remaining at the current model time.
+- `arrivals_closed` / `drain_complete`: closing and completion status.
+- Waiting-time samples and served counts include post-closing completions when
+  draining, so final waiting statistics describe the full admitted cohort.
+
+For the standard day the observation interval remains 12 hours. The animation's
+default 600 seconds is a short demonstration; use `--duration 43200` for a full day.
 
 | Experimental factor | Argument |
 |---|---|

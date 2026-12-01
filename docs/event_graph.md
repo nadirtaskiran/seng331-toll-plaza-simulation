@@ -18,9 +18,12 @@ flowchart LR
     ETCE(["<b>End Service (ETC)</b><br/>{ S_etc(i)++ }"])
     MANS(["<b>Start Service (Manual)</b><br/>{ S_man(i)--, Q_man(i)-- }"])
     MANE(["<b>End Service (Manual)</b><br/>{ S_man(i)++ }"])
+    CLOSE(["<b>Close Arrivals</b><br/>No new vehicles admitted"])
+    DONE(["<b>Finish</b><br/>All admitted vehicles have departed"])
 
-    RUN --> ARR
-    ARR -- "t_A (next arrival)" --> ARR
+    RUN -- "t_A, if first arrival is before T" --> ARR
+    RUN -- "T (arrival cutoff)" --> CLOSE
+    ARR -- "t_A, if next arrival is before T" --> ARR
     ARR -- "P < ETC adoption rate<br/>i* = argmin Q_etc(i)" --> ETCA
     ARR -- "P >= ETC adoption rate<br/>i* = argmin Q_man(i)" --> MANA
     ETCA -- "[S_etc(i*) > 0]" --> ETCS
@@ -29,7 +32,15 @@ flowchart LR
     MANA -- "[S_man(i*) > 0]" --> MANS
     MANS -- "t_man" --> MANE
     MANE -- "[Q_man(i) > 0]" --> MANS
+    CLOSE -- "[all lanes empty and idle]" --> DONE
+    ETCE -- "[arrivals closed and all lanes empty and idle]" --> DONE
+    MANE -- "[arrivals closed and all lanes empty and idle]" --> DONE
 ```
+
+With `run(drain=True)`, closing at T stops arrivals but lets every queued/in-service
+vehicle finish. The termination guards inspect all lanes, including hybrids if
+configured. Time-average Q(t), B(t) and system population use [0,T), while final
+waiting-time samples include all vehicles admitted before T.
 
 ## Mapping to the code (`src/tollplaza`)
 

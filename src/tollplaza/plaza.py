@@ -6,10 +6,13 @@ from .booth import TollBooth
 class TollPlaza:
 
     def __init__(self, env, num_manual, num_etc, num_hybrid,
-                 service_time_fn, on_event=None):
+                 service_time_fn, on_event=None, observation_time=None, on_empty=None):
         self.env = env
         self.service_time_fn = service_time_fn
         self.on_event = on_event
+        self.observation_time = observation_time
+        self.on_empty = on_empty
+        self.vehicles_inside_at_cutoff = None
 
         self.booths = (
             [TollBooth(env, f"Manual_{i + 1}", "MANUAL") for i in range(num_manual)]
@@ -33,13 +36,18 @@ class TollPlaza:
     def update(self):
         """Integrate the current state over the time since the last change.
         Must be called *before* any state change (and before reading results)."""
-        dt = self.env.now - self._last_update
+        end = self.env.now
+        if self.observation_time is not None:
+            end = min(end, self.observation_time)
+            if self.env.now >= self.observation_time and self.vehicles_inside_at_cutoff is None:
+                self.vehicles_inside_at_cutoff = self.vehicles_inside
+        dt = end - self._last_update
         if dt > 0:
             self.system_area += self.vehicles_inside * dt
             for b in self.booths:
                 b.queue_area += b.queue_length * dt
                 b.busy_area += b.server.count * dt
-        self._last_update = self.env.now
+        self._last_update = end
 
     def total_queue_length(self):
         return sum(b.queue_length for b in self.booths)
@@ -109,12 +117,14 @@ class TollPlaza:
         self.vehicles_inside -= 1
         self.total_served += 1
         self._emit("departure", vehicle, booth)
+        if self.vehicles_inside == 0 and self.on_empty is not None:
+            self.on_empty()
 
     # ---------- output ----------
 
     def results(self):
         self.update()
-        T = self.env.now
+        T = self._last_update
 
         def mean(xs):
             return sum(xs) / len(xs) if xs else 0.0
@@ -128,6 +138,9 @@ class TollPlaza:
 
         return {
             "simulation_time": T,
+            "elapsed_time": self.env.now,
+            "drain_time": self.env.now - T,
+            "vehicles_inside_at_cutoff": self.vehicles_inside_at_cutoff,
             "total_arrivals": self.total_arrivals,
             "total_served": self.total_served,
             "vehicles_inside_at_end": self.vehicles_inside,
