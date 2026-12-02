@@ -77,7 +77,7 @@ def test_car_motion_is_continuous_when_queue_target_changes():
 def test_motion_tracks_departures_without_changing_simulation_counts():
     state = AnimationState(duration=60)
     motion = MotionLayout()
-    # With this seed, the first ETC departure occurs between seconds 5 and 6.
+    # With this seed, a departure occurs between seconds 5 and 6.
     for step in range(1, 25):
         state.advance(0.25)
         motion.update(state, state.snapshot())
@@ -97,7 +97,8 @@ def test_motion_tracks_departures_without_changing_simulation_counts():
 def test_finished_view_can_reset_and_replay():
     import matplotlib.pyplot as plt
 
-    state = AnimationState(duration=1)
+    # Seed 2 admits no vehicle in the first second, so the view finishes at t = 1.
+    state = AnimationState(duration=1, seed=2)
     viewer = TollPlazaViewer(state, speed=60)
     try:
         viewer.frame(0)

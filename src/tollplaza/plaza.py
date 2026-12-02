@@ -170,6 +170,9 @@ class TollPlaza:
             "vehicles_started_service": {
                 k: len(v) for k, v in self.waiting_times.items()
             },
+            "vehicles_completed": {
+                k: len(v) for k, v in self.system_times.items()
+            },
             "booths": {
                 b.booth_id: {
                     "type": b.booth_type,

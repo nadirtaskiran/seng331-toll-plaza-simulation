@@ -9,7 +9,9 @@ Confidence intervals need scipy (the `notebook` extra).
 
 Replications follow the team convention: within one configuration each replication
 uses a different seed (seed0, seed0 + 1, ...); across configurations the same seed
-sequence is reused, so scenarios are compared with common random numbers.
+sequence is reused. Because the Simulator keeps separate random streams for
+arrivals, payment types, service times and tie-breaking, the same seed gives
+every configuration identical vehicles, i.e. common random numbers.
 """
 
 import math
@@ -83,7 +85,9 @@ def flatten(results):
         k = kind.lower()
         row[f"avg_wait_{k}"] = results["avg_wait"][kind]
         row[f"frac_wait_over_120_{k}"] = results["frac_wait_over_120"][kind]
-        row[f"served_{k}"] = results["vehicles_started_service"][kind]
+        # Started vs completed differ in runs without drain=True.
+        row[f"started_service_{k}"] = results["vehicles_started_service"][kind]
+        row[f"completed_{k}"] = results["vehicles_completed"][kind]
         if "avg_system_time" in results:
             row[f"avg_system_time_{k}"] = results["avg_system_time"][kind]
     for bid, b in results["booths"].items():
