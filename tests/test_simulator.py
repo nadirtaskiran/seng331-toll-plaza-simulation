@@ -54,6 +54,8 @@ def test_drain_completes_cohort_but_freezes_observation_statistics(monkeypatch):
     assert result["total_arrivals"] == result["total_served"] == 3
     assert result["vehicles_inside_at_end"] == 0
     assert result["avg_wait"]["MANUAL"] == 9
+    assert result["avg_system_time"]["MANUAL"] == 19   # 10, 19, 28
+    assert result["booths"]["Manual_1"]["avg_wait"] == 9
     assert result["avg_vehicles_inside"] == 1.5
     booth = result["booths"]["Manual_1"]
     assert booth["avg_queue"] == .75
@@ -85,3 +87,19 @@ def test_arrival_at_or_after_cutoff_is_not_admitted(monkeypatch, first_gap):
     assert result["elapsed_time"] == 4
     assert result["drain_time"] == 0
     assert result["drain_complete"]
+
+
+def test_booth_waits_are_consistent_with_class_averages():
+    r = Simulator(simulation_time=3600, seed=3).run(drain=True)
+    for kind in ("MANUAL", "ETC"):
+        lanes = [b for b in r["booths"].values() if b["type"] == kind]
+        weighted = sum(b["avg_wait"] * b["served"] for b in lanes) / sum(b["served"] for b in lanes)
+        assert weighted == pytest.approx(r["avg_wait"][kind])
+        # Time in system is at least the wait plus the shortest possible service.
+        assert r["avg_system_time"][kind] >= r["avg_wait"][kind] + 2
+
+
+def test_random_tie_breaking_spreads_load_over_equal_lanes():
+    r = Simulator(seed=42).run(drain=True)
+    util = [b["utilization"] for b in r["booths"].values() if b["type"] == "MANUAL"]
+    assert max(util) - min(util) < 0.05

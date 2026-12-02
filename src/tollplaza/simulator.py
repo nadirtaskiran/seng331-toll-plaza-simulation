@@ -77,6 +77,7 @@ class Simulator:
             on_event=self.on_event,
             observation_time=self.simulation_time,
             on_empty=self._check_completion,
+            rng=self.rng,
         )
         self.env.process(self._arrivals())
         return self
@@ -161,9 +162,9 @@ class Simulator:
     def summary(self):
         r = self.results()
         lines = [
-            "=" * 65,
-            "TOLL PLAZA SIMULATION RESULTS".center(65),
-            "=" * 65,
+            "=" * 80,
+            "TOLL PLAZA SIMULATION RESULTS".center(80),
+            "=" * 80,
             f"Observation time:         {r['simulation_time']:.0f} s",
             f"Elapsed incl. draining:   {r['elapsed_time']:.2f} s",
             f"Extra draining time:      {r['drain_time']:.2f} s",
@@ -176,17 +177,18 @@ class Simulator:
         for kind in ("MANUAL", "ETC"):
             lines.append(
                 f"{kind:<7} avg wait {r['avg_wait'][kind]:7.2f} s | "
+                f"in system {r['avg_system_time'][kind]:7.2f} s | "
                 f"wait > 120 s: {100 * r['frac_wait_over_120'][kind]:5.2f}% | "
                 f"started service: {r['vehicles_started_service'][kind]}"
             )
         lines.append(f"ALL     wait > 120 s: {100 * r['frac_wait_over_120']['ALL']:.2f}%")
-        lines += ["", f"{'Booth':<12}{'Avg Q':>10}{'Max Q':>8}{'Util':>10}{'Served':>9}"]
+        lines += ["", f"{'Booth':<12}{'Avg W':>9}{'Avg Q':>10}{'Max Q':>8}{'Util':>10}{'Served':>9}"]
         for bid, b in r["booths"].items():
             lines.append(
-                f"{bid:<12}{b['avg_queue']:>10.2f}{b['max_queue']:>8}"
+                f"{bid:<12}{b['avg_wait']:>9.2f}{b['avg_queue']:>10.2f}{b['max_queue']:>8}"
                 f"{100 * b['utilization']:>9.1f}%{b['served']:>9}"
             )
-        lines.append("=" * 65)
+        lines.append("=" * 80)
         return "\n".join(lines)
 
 

@@ -10,8 +10,11 @@ requires-python = ">=3.9"
 dependencies = ["simpy>=4.0"]
 
 [project.optional-dependencies]
-notebook = ["jupyter", "pandas", "matplotlib", "numpy"]
+notebook = ["jupyter", "pandas", "matplotlib", "numpy", "scipy"]
 dev = ["pytest"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
