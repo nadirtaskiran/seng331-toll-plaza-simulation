@@ -228,3 +228,9 @@ Both notebooks ran top to bottom and reproduced their saved outputs. The final r
 The event-trace integrals agreed with the engine areas for all five queues and servers. For Little's law, the observed and clipped plaza population were both 1.402911 vehicles. Using the complete cohort's time in system gave 1.402934 because one service continued for 1.0096 s after closing. At closing, 6,859 arrivals equalled 6,858 departures plus one vehicle inside. After clearing, all 6,859 had departed. The peak analysis continued to flag the same three overloaded manual-capacity combinations in both layouts.
 
 Final verification used Python 3.12.13 and pandas 3.0.5 because Windows Application Control prevented the locked pandas 3.1.2 extension from loading in the audit environment. The Fall 2026 deadline and demo dates still require instructor confirmation. Group membership and registration remain for the team to verify.
+
+### Revised notebook presentation
+
+Following group review, the submission notebook imports the SimPy model from `src/tollplaza/` and links directly to its implementation. This supersedes the earlier A3 choice to duplicate the model definitions. The brief asks for the SimPy code in the notebook, so acceptance of a package import is a grading interpretation. The submission needs the package alongside the notebook.
+
+For A1 the notebook embeds the original hand-drawn baseline graph. Its caption explains the two payment branches, queue and server symbols, peak switch, closing and hybrid routing. The opening section now walks through the baseline day, validation, independent replications, factorial design and paired layout comparisons.

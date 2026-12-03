@@ -16,7 +16,7 @@ toll-plaza-sim/
 ├── docs/
 │   ├── problem_description.md
 │   ├── event_graph.md        # event graph + mapping to code
-│   └── assets/               # rendered and original event graphs
+│   └── assets/               # original hand-drawn event graph
 ├── src/tollplaza/            # the simulation engine (no analysis, no plotting)
 │   ├── __init__.py           # public API: Simulator
 │   ├── simulator.py          # Simulator: parameters, arrival process, run control, summary
@@ -39,9 +39,8 @@ uv run --extra notebook jupyter lab notebooks/experiments.ipynb
 uv run --extra dev pytest
 ```
 
-Restart the notebook kernel and run all cells to reproduce the results. After editing the
-engine or event graph, run `python scripts/sync_submission_model.py` from the repository root
-to refresh the notebook's executable model and diagram before rerunning it.
+Restart the notebook kernel and run all cells to reproduce the results using the model
+in `src/tollplaza/`. The opening section explains the experiment design and findings.
 
 ## Contract between engine and everything else
 
