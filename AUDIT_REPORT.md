@@ -198,3 +198,33 @@ There is no modeling conflict that requires instructor input. The decisions abou
 3. Redraw exponential gaps at the peak boundary and regenerate both notebooks and the scenario cache. Document the explicit operating horizon and clear-down rules (C4, D4).
 4. Show the overall mean time in system, group busy fractions and the peak-load table. Separate payment-class waits from physical lane-type aggregates for hybrids (B2, B5, D6a, E4).
 5. Refresh Basic and the README, relabel the static capacity example and verify the presentation and animation in the intended demo environment (A4, D8–D9).
+
+## Fixes applied
+
+The original audit was committed by itself in `82a9a6d`. The findings and measurements above describe the pre-fix model at `bc43a2d`. The table below records the subsequent implementation commits.
+
+| Commit | Requirement | Change |
+| --- | --- | --- |
+| `923169d` | C1, C2 | Added pilot and final precision reporting for each active lane and both classes. Extend paired layouts using the same new seeds until the targets are met or the 200-day cap is reached. |
+| `1a23cd1` | A1 | Embedded a rendered, lane-indexed event graph in the submission notebook and updated the graph documentation. |
+| `cf449a5` | A3 | Added the executable SimPy model and run instructions to the notebook, with a script that keeps the embedded source and graph synchronized. |
+| `e3e1b8d` | D4, A1 | Redraws exponential gaps at peak end, tests the rate change, updates the graph and regenerates the scenario data and notebook results. |
+| `57214f0` | A4, D8 | Points setup at the submission notebook, refreshes the basic demo, distinguishes service starts from departures and labels the reduced-capacity case as a day-long lane reduction. The group chose to skip timed maintenance. |
+| `d0e2ce2` | E4, D7c | Reports offered peak load and backlog for the complete factorial, explains which manual position becomes the hybrid and qualifies conclusions using paired comparisons. |
+| `42e0380` | D7d | Records the scenario settings, relevant source hashes and CSV checksum. Checks cache completeness, matched seed coverage and achieved precision before reuse. |
+| `830710b` | B2, B5, D6a | Displays overall time in system, servicing-point group utilization and physical lane-type waits separately from payment-class waits. |
+| `b6d5d3b` | B6 | Adds full-day busy-state steps for every lane and displays the last 15-minute interval through closing. |
+| `642689d` | E1, E2, E3, D3 | Adds expected versus observed group utilization, finite-window Little's law checks, conservation at both boundaries and explicit lane-choice tie-breaking documentation. |
+
+### Verification after the fixes
+
+Both notebooks ran top to bottom and reproduced their saved outputs. The final runs took 23.09 s for Experiments with the verified cache and 6.28 s for Basic. The cache-miss run rebuilt 616 scenario days over 18 configurations, with 10–134 independent replications within each configuration and matched seeds within each standard/hybrid pair. All 126 scenario delay intervals met their β targets, and all 616 days conserved vehicles. The cache-hit check also rejected a duplicate seed in a test copy. All 28 tests passed, the 2D animation rendered its headless preview, and a notebook HTML export contained the graph attachment and the executable model.
+
+| Baseline lane type | Off-peak expected / observed | Peak expected / observed | Day expected / observed |
+| --- | ---: | ---: | ---: |
+| Manual | 0.2611 / 0.2614 | 0.6963 / 0.6716 | 0.3336 / 0.3297 |
+| ETC | 0.1125 / 0.1124 | 0.3000 / 0.2946 | 0.1438 / 0.1427 |
+
+The event-trace integrals agreed with the engine areas for all five queues and servers. For Little's law, the observed and clipped plaza population were both 1.402911 vehicles. Using the complete cohort's time in system gave 1.402934 because one service continued for 1.0096 s after closing. At closing, 6,859 arrivals equalled 6,858 departures plus one vehicle inside. After clearing, all 6,859 had departed. The peak analysis continued to flag the same three overloaded manual-capacity combinations in both layouts.
+
+Final verification used Python 3.12.13 and pandas 3.0.5 because Windows Application Control prevented the locked pandas 3.1.2 extension from loading in the audit environment. The Fall 2026 deadline and demo dates still require instructor confirmation. Group membership and registration remain for the team to verify.
