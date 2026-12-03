@@ -12,8 +12,7 @@ Experimental factors map to constructor arguments:
     * ETC adoption rate            -> etc_adoption_rate
     * lane configuration           -> num_hybrid (lanes serving both classes)
     * peak-hour traffic intensity  -> peak_mean
-    * maintenance closure          -> simply one fewer booth/gate
-                                      (num_manual - 1 or num_etc - 1)
+    * day-long capacity reduction  -> start with one fewer booth/gate
 
 Random numbers come from four independent streams derived from `seed`:
 arrivals, payment types, service times and lane tie-breaking. Each vehicle's

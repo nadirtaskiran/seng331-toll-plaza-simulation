@@ -4,7 +4,8 @@ SimPy discrete-event simulation of a highway toll plaza with mixed manual / ETC 
 (Modelling & Simulation course project).
 
 - Problem statement: [`docs/problem_description.md`](docs/problem_description.md)
-- Event graph: [`docs/event_graph.md`](docs/event_graph.md) (original hand-drawn: `docs/assets/event_graph_handdrawn.jpg`)
+- Event graph: [`docs/event_graph.md`](docs/event_graph.md)
+- Submission notebook: [`notebooks/experiments.ipynb`](notebooks/experiments.ipynb)
 
 ## Structure
 
@@ -14,8 +15,8 @@ toll-plaza-sim/
 ├── pyproject.toml            # package metadata + dependencies
 ├── docs/
 │   ├── problem_description.md
-│   ├── event_graph.md        # Mermaid event graph + mapping to code
-│   └── assets/event_graph_handdrawn.jpg
+│   ├── event_graph.md        # event graph + mapping to code
+│   └── assets/               # rendered and original event graphs
 ├── src/tollplaza/            # the simulation engine (no analysis, no plotting)
 │   ├── __init__.py           # public API: Simulator
 │   ├── simulator.py          # Simulator: parameters, arrival process, run control, summary
@@ -23,7 +24,8 @@ toll-plaza-sim/
 │   ├── booth.py              # TollBooth: one server (capacity 1) + FCFS queue
 │   └── vehicle.py            # Vehicle
 ├── notebooks/
-│   └── basic_simulation.ipynb      # one run through the public API
+│   ├── experiments.ipynb         # submission notebook with model and analysis
+│   └── basic_simulation.ipynb     # short demo of the public API
 ├── tests/test_simulator.py
 ├── reports/                  # figures, tables, final report (analysis team)
 └── visualization/            # 2D/3D animation (visualization team)
@@ -33,9 +35,13 @@ toll-plaza-sim/
 
 ```bash
 uv sync --python 3.12 --extra notebook --extra dev
-uv run --extra notebook jupyter lab notebooks/basic_simulation.ipynb
+uv run --extra notebook jupyter lab notebooks/experiments.ipynb
 uv run --extra dev pytest
 ```
+
+Restart the notebook kernel and run all cells to reproduce the results. After editing the
+engine or event graph, run `python scripts/sync_submission_model.py` from the repository root
+to refresh the notebook's executable model and diagram before rerunning it.
 
 ## Contract between engine and everything else
 
@@ -77,7 +83,7 @@ default 600 seconds is a short demonstration; use `--duration 43200` for a full 
 | ETC adoption rate | `etc_adoption_rate` |
 | Lane configuration (hybrid lane) | `num_hybrid` (reduce `num_manual` by one to keep total lanes fixed) |
 | Peak-hour intensity | `peak_mean` (mean interarrival seconds; lower means heavier traffic) |
-| Maintenance closure | one fewer booth, e.g. `num_manual - 1` or `num_etc - 1` |
+| Day-long capacity reduction example | start with one fewer booth, e.g. `num_manual=2` |
 
 Visualization hooks: `Simulator(on_event=callback)` with `callback(event, time, vehicle, booth)`,
 `sim.build()` then `sim.run(until=t)` to step, and `sim.snapshot()` for live lane state.
