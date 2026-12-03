@@ -89,6 +89,27 @@ def test_arrival_at_or_after_cutoff_is_not_admitted(monkeypatch, first_gap):
     assert result["drain_complete"]
 
 
+def test_peak_gap_is_redrawn_at_off_peak_rate(monkeypatch):
+    arrivals = []
+    rates = []
+    gaps = iter([4, 2, 3, 100])
+
+    def record(event, time, vehicle, booth):
+        if event == "arrival":
+            arrivals.append(time)
+
+    def draw_gap(rate):
+        rates.append(rate)
+        return next(gaps)
+
+    sim = Simulator(simulation_time=12, peak_duration=5, on_event=record).build()
+    monkeypatch.setattr(sim.arrival_rng, "expovariate", draw_gap)
+    result = sim.run(drain=True)
+    assert arrivals == [4, 8]
+    assert rates == [1 / 3, 1 / 3, 1 / 8, 1 / 8]
+    assert result["total_arrivals"] == result["total_served"] == 2
+
+
 def test_booth_waits_are_consistent_with_class_averages():
     r = Simulator(simulation_time=3600, seed=3).run(drain=True)
     for kind in ("MANUAL", "ETC"):

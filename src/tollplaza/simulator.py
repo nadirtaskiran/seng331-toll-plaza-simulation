@@ -115,18 +115,17 @@ class Simulator:
 
     def _arrivals(self):
         vehicle_id = 0
-        while True:
-            mean = (self.peak_mean if self.env.now < self.peak_duration
-                    else self.OFF_PEAK_MEAN)
+        while self.env.now < self.simulation_time:
+            now = self.env.now
+            peak = now < self.peak_duration
+            mean = self.peak_mean if peak else self.OFF_PEAK_MEAN
+            boundary = min(self.peak_duration, self.simulation_time) if peak else self.simulation_time
             gap = self.arrival_rng.expovariate(1 / mean)
-            if self.env.now + gap >= self.simulation_time:
-                # Admit vehicles only in [0, simulation_time). Keep a closing
-                # event even if the last vehicle leaves before the cutoff.
-                yield self.env.timeout(self.simulation_time - self.env.now)
-                self.plaza.update()
-                self._arrivals_closed = True
-                self._check_completion()
-                return
+            if now + gap >= boundary:
+                # The candidate gap applies only within this rate interval.
+                # Redraw at peak end, or close admissions at the day cutoff.
+                yield self.env.timeout(boundary - now)
+                continue
             yield self.env.timeout(gap)
 
             vehicle_id += 1
@@ -138,6 +137,10 @@ class Simulator:
                 service_demand=self._draw_service_demand(etc_equipped),
             )
             self.env.process(self.plaza.handle_vehicle(vehicle))
+
+        self.plaza.update()
+        self._arrivals_closed = True
+        self._check_completion()
 
     # ---------- run control ----------
 

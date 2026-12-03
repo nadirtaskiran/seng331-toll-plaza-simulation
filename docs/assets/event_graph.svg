@@ -21,7 +21,9 @@
   <path class="edge" d="M660 144H843"/>
   <path class="edge" d="M965 181V328"/>
   <path class="edge" d="M844 356H780V176H843"/>
-  <path class="edge" d="M140 181V328"/>
+  <path class="edge" d="M140 181V228"/>
+  <path class="edge" d="M140 285V328"/>
+  <path class="edge" d="M250 257H313V204H368"/>
   <path class="edge" d="M250 390H395"/>
   <path class="edge" d="M844 390H663"/>
 
@@ -43,6 +45,9 @@
   <text class="heading" x="860" y="358">Departure from lane i</text>
   <text class="label" x="860" y="383">Release server, N −= 1</text>
 
+  <rect class="node" x="30" y="229" width="220" height="56" rx="12"/>
+  <text class="heading" x="46" y="262">End peak / switch rate</text>
+
   <rect class="node" x="30" y="329" width="220" height="87" rx="12"/>
   <text class="heading" x="46" y="358">Close arrivals</text>
   <text class="label" x="46" y="383">Freeze time-average areas</text>
@@ -53,13 +58,16 @@
 
   <text class="label" x="308" y="120" text-anchor="middle">First gap</text>
   <text class="label" x="308" y="137" text-anchor="middle">if t &lt; T</text>
-  <text class="label" x="510" y="48" text-anchor="middle">Next gap, if arrival is before T</text>
+  <text class="label" x="510" y="48" text-anchor="middle">Next gap, if before the rate boundary or cutoff</text>
   <text class="label" x="751" y="133" text-anchor="middle">Idle lane, no delay</text>
   <text class="label" x="792" y="253">Qᵢ &gt; 0</text>
   <text class="label" x="792" y="275">No delay</text>
   <text class="label" x="981" y="253">Service</text>
   <text class="label" x="981" y="275">duration</text>
-  <text class="label" x="153" y="270">At T = 43,200 s</text>
+  <text class="label" x="153" y="214">At 7,200 s</text>
+  <text class="label" x="153" y="311">At T = 43,200 s</text>
+  <text class="label" x="327" y="252">Redraw using off-peak rate</text>
+  <text class="label" x="327" y="273">if arrival is before T</text>
   <text class="label" x="326" y="379" text-anchor="middle">N = 0</text>
   <text class="label" x="753" y="379" text-anchor="middle">Closed and N = 0</text>
 
@@ -67,5 +75,5 @@
   <text class="label" x="46" y="474">State per lane: Qᵢ waiting, Bᵢ busy/idle. Plaza state: N vehicles inside and an arrivals-closed flag.</text>
   <text class="label" x="46" y="500">Route by waiting count, then prefer idle, then break ties uniformly. Dedicated lanes accept their class and hybrids accept both.</text>
   <text class="label" x="46" y="526">Service by vehicle class: triangular(8, 14, 25) s for manual and uniform(2, 4) s for ETC.</text>
-  <text class="label" x="46" y="552">Exponential gap mean: 3 s before peak end at 7,200 s and 8 s afterwards, using the time of the draw.</text>
+  <text class="label" x="46" y="552">Draw exponential gaps with mean 3 s in the peak and 8 s off-peak. Discard gaps that reach the next boundary.</text>
 </svg>
