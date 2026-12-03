@@ -8,6 +8,7 @@ class Vehicle:
     vehicle_id: int
     etc_equipped: bool
     arrival_time: float
+    service_demand: float = None      # service time, drawn at arrival
 
     booth_id: str = None
     service_start_time: float = None

@@ -6,12 +6,14 @@ from .booth import TollBooth
 class TollPlaza:
 
     def __init__(self, env, num_manual, num_etc, num_hybrid,
-                 service_time_fn, on_event=None, observation_time=None, on_empty=None):
+                 service_time_fn, on_event=None, observation_time=None, on_empty=None,
+                 rng=None):
         self.env = env
         self.service_time_fn = service_time_fn
         self.on_event = on_event
         self.observation_time = observation_time
         self.on_empty = on_empty
+        self.rng = rng                     # used only to break ties between lanes
         self.vehicles_inside_at_cutoff = None
 
         self.booths = (
@@ -30,6 +32,8 @@ class TollPlaza:
 
         self.waiting_times = {"ETC": [], "MANUAL": []}
         self.waiting_over_120 = {"ETC": 0, "MANUAL": 0}
+        self.booth_waits = {b.booth_id: [] for b in self.booths}
+        self.system_times = {"ETC": [], "MANUAL": []}
 
     # ---------- statistics ----------
 
@@ -70,9 +74,17 @@ class TollPlaza:
     # ---------- behaviour ----------
 
     def select_booth(self, etc_equipped):
-        """Shortest queue among compatible lanes; ties prefer an idle lane."""
+        """Shortest queue among compatible lanes; ties prefer an idle lane.
+
+        Lanes that are still exactly tied (same queue length and same busy
+        state) are chosen uniformly at random, so equal lanes share the load.
+        """
         candidates = [b for b in self.booths if b.accepts(etc_equipped)]
-        return min(candidates, key=lambda b: (b.queue_length, b.busy))
+        best = min((b.queue_length, b.busy) for b in candidates)
+        tied = [b for b in candidates if (b.queue_length, b.busy) == best]
+        if len(tied) == 1 or self.rng is None:
+            return tied[0]
+        return self.rng.choice(tied)
 
     def _emit(self, event, vehicle, booth):
         if self.on_event is not None:
@@ -103,6 +115,7 @@ class TollPlaza:
         vehicle.service_start_time = env.now
         waiting = vehicle.waiting_time
         self.waiting_times[vehicle.kind].append(waiting)
+        self.booth_waits[booth.booth_id].append(waiting)
         if waiting > 120:
             self.waiting_over_120[vehicle.kind] += 1
         self._emit("start_service", vehicle, booth)
@@ -116,6 +129,7 @@ class TollPlaza:
         booth.served += 1
         self.vehicles_inside -= 1
         self.total_served += 1
+        self.system_times[vehicle.kind].append(env.now - vehicle.arrival_time)
         self._emit("departure", vehicle, booth)
         if self.vehicles_inside == 0 and self.on_empty is not None:
             self.on_empty()
@@ -147,6 +161,7 @@ class TollPlaza:
             "avg_vehicles_inside": self.system_area / T if T else 0.0,
             "max_total_queue": self.max_total_queue,
             "avg_wait": {k: mean(v) for k, v in self.waiting_times.items()},
+            "avg_system_time": {k: mean(v) for k, v in self.system_times.items()},
             "frac_wait_over_120": {
                 "ETC": frac_over("ETC"),
                 "MANUAL": frac_over("MANUAL"),
@@ -155,9 +170,13 @@ class TollPlaza:
             "vehicles_started_service": {
                 k: len(v) for k, v in self.waiting_times.items()
             },
+            "vehicles_completed": {
+                k: len(v) for k, v in self.system_times.items()
+            },
             "booths": {
                 b.booth_id: {
                     "type": b.booth_type,
+                    "avg_wait": mean(self.booth_waits[b.booth_id]),
                     "avg_queue": b.queue_area / T if T else 0.0,
                     "max_queue": b.max_queue_length,
                     "utilization": b.busy_area / T if T else 0.0,
