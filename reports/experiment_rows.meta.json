@@ -1,0 +1,205 @@
+{
+  "settings": {
+    "source_sha256": {
+      "vehicle.py": "a05553e46a9bfb8fb6982ab57a605eab6f29688dc1dfd5c5d92c5525ae3f3713",
+      "booth.py": "8c12a9e17f4016b581f3afc255ecedbe4e19352e8a78d9a45a28b4d971b6e98c",
+      "plaza.py": "9e7d3d5a4d3628c4bc373b2b748fc3b05bf04e45131444822a9cf3ca864633ff",
+      "simulator.py": "ad1b86f62c1bb313974b1789ae2c35edd7a8a73dc17331d2d122f01ee18e5f99",
+      "experiments.py": "fa1ea92cf7b168db968e656869e0c734c0bd744e7d175a2e401cc76fe72d879b"
+    },
+    "model": {
+      "simulation_time": 43200,
+      "peak_duration": 7200,
+      "peak_mean": 3,
+      "drain": true
+    },
+    "simpy": "4.1.2",
+    "first_seed": 1,
+    "pilot_n": 10,
+    "max_n": 200,
+    "confidence": 0.95,
+    "grid": [
+      {
+        "scenario": "M2-ETC40-standard",
+        "manual_lanes": 2,
+        "etc_rate": 0.4,
+        "config": "standard",
+        "num_manual": 2,
+        "num_hybrid": 0,
+        "num_etc": 3,
+        "etc_adoption_rate": 0.4
+      },
+      {
+        "scenario": "M2-ETC40-hybrid",
+        "manual_lanes": 2,
+        "etc_rate": 0.4,
+        "config": "hybrid",
+        "num_manual": 1,
+        "num_hybrid": 1,
+        "num_etc": 3,
+        "etc_adoption_rate": 0.4
+      },
+      {
+        "scenario": "M2-ETC60-standard",
+        "manual_lanes": 2,
+        "etc_rate": 0.6,
+        "config": "standard",
+        "num_manual": 2,
+        "num_hybrid": 0,
+        "num_etc": 3,
+        "etc_adoption_rate": 0.6
+      },
+      {
+        "scenario": "M2-ETC60-hybrid",
+        "manual_lanes": 2,
+        "etc_rate": 0.6,
+        "config": "hybrid",
+        "num_manual": 1,
+        "num_hybrid": 1,
+        "num_etc": 3,
+        "etc_adoption_rate": 0.6
+      },
+      {
+        "scenario": "M2-ETC80-standard",
+        "manual_lanes": 2,
+        "etc_rate": 0.8,
+        "config": "standard",
+        "num_manual": 2,
+        "num_hybrid": 0,
+        "num_etc": 3,
+        "etc_adoption_rate": 0.8
+      },
+      {
+        "scenario": "M2-ETC80-hybrid",
+        "manual_lanes": 2,
+        "etc_rate": 0.8,
+        "config": "hybrid",
+        "num_manual": 1,
+        "num_hybrid": 1,
+        "num_etc": 3,
+        "etc_adoption_rate": 0.8
+      },
+      {
+        "scenario": "M3-ETC40-standard",
+        "manual_lanes": 3,
+        "etc_rate": 0.4,
+        "config": "standard",
+        "num_manual": 3,
+        "num_hybrid": 0,
+        "num_etc": 2,
+        "etc_adoption_rate": 0.4
+      },
+      {
+        "scenario": "M3-ETC40-hybrid",
+        "manual_lanes": 3,
+        "etc_rate": 0.4,
+        "config": "hybrid",
+        "num_manual": 2,
+        "num_hybrid": 1,
+        "num_etc": 2,
+        "etc_adoption_rate": 0.4
+      },
+      {
+        "scenario": "M3-ETC60-standard",
+        "manual_lanes": 3,
+        "etc_rate": 0.6,
+        "config": "standard",
+        "num_manual": 3,
+        "num_hybrid": 0,
+        "num_etc": 2,
+        "etc_adoption_rate": 0.6
+      },
+      {
+        "scenario": "M3-ETC60-hybrid",
+        "manual_lanes": 3,
+        "etc_rate": 0.6,
+        "config": "hybrid",
+        "num_manual": 2,
+        "num_hybrid": 1,
+        "num_etc": 2,
+        "etc_adoption_rate": 0.6
+      },
+      {
+        "scenario": "M3-ETC80-standard",
+        "manual_lanes": 3,
+        "etc_rate": 0.8,
+        "config": "standard",
+        "num_manual": 3,
+        "num_hybrid": 0,
+        "num_etc": 2,
+        "etc_adoption_rate": 0.8
+      },
+      {
+        "scenario": "M3-ETC80-hybrid",
+        "manual_lanes": 3,
+        "etc_rate": 0.8,
+        "config": "hybrid",
+        "num_manual": 2,
+        "num_hybrid": 1,
+        "num_etc": 2,
+        "etc_adoption_rate": 0.8
+      },
+      {
+        "scenario": "M4-ETC40-standard",
+        "manual_lanes": 4,
+        "etc_rate": 0.4,
+        "config": "standard",
+        "num_manual": 4,
+        "num_hybrid": 0,
+        "num_etc": 1,
+        "etc_adoption_rate": 0.4
+      },
+      {
+        "scenario": "M4-ETC40-hybrid",
+        "manual_lanes": 4,
+        "etc_rate": 0.4,
+        "config": "hybrid",
+        "num_manual": 3,
+        "num_hybrid": 1,
+        "num_etc": 1,
+        "etc_adoption_rate": 0.4
+      },
+      {
+        "scenario": "M4-ETC60-standard",
+        "manual_lanes": 4,
+        "etc_rate": 0.6,
+        "config": "standard",
+        "num_manual": 4,
+        "num_hybrid": 0,
+        "num_etc": 1,
+        "etc_adoption_rate": 0.6
+      },
+      {
+        "scenario": "M4-ETC60-hybrid",
+        "manual_lanes": 4,
+        "etc_rate": 0.6,
+        "config": "hybrid",
+        "num_manual": 3,
+        "num_hybrid": 1,
+        "num_etc": 1,
+        "etc_adoption_rate": 0.6
+      },
+      {
+        "scenario": "M4-ETC80-standard",
+        "manual_lanes": 4,
+        "etc_rate": 0.8,
+        "config": "standard",
+        "num_manual": 4,
+        "num_hybrid": 0,
+        "num_etc": 1,
+        "etc_adoption_rate": 0.8
+      },
+      {
+        "scenario": "M4-ETC80-hybrid",
+        "manual_lanes": 4,
+        "etc_rate": 0.8,
+        "config": "hybrid",
+        "num_manual": 3,
+        "num_hybrid": 1,
+        "num_etc": 1,
+        "etc_adoption_rate": 0.8
+      }
+    ]
+  },
+  "rows_sha256": "c7c5517c9ffbe0a1bb633a453c1efef5cb38ea93d37a77343a9068ecda0ac1e5"
+}

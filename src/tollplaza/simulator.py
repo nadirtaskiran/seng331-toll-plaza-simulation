@@ -16,9 +16,10 @@ Experimental factors map to constructor arguments:
 
 Random numbers come from four independent streams derived from `seed`:
 arrivals, payment types, service times and lane tie-breaking. Each vehicle's
-service time is drawn when it arrives. With the same seed, every configuration
-therefore sees exactly the same vehicles (arrival times, payment types and
-service demands), which gives common random numbers across scenarios.
+service time is drawn when it arrives. With the same seed and adoption rate,
+every lane configuration sees the same vehicle arrival times, payment types
+and service demands. Changing adoption reuses the draws but can change classes
+and service demands.
 
 For visualisation, pass `on_event=callback`. The callback is invoked as
     callback(event, time, vehicle, booth)

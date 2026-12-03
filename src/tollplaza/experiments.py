@@ -11,7 +11,8 @@ Replications follow the team convention: within one configuration each replicati
 uses a different seed (seed0, seed0 + 1, ...); across configurations the same seed
 sequence is reused. Because the Simulator keeps separate random streams for
 arrivals, payment types, service times and tie-breaking, the same seed gives
-every configuration identical vehicles, i.e. common random numbers.
+layouts at the same adoption level identical traffic inputs. Changing adoption
+reuses the underlying draws but can change a vehicle's class and service demand.
 """
 
 import math
