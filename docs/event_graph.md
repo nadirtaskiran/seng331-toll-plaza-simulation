@@ -1,60 +1,11 @@
 # Event graph
 
-The original hand-drawn graph is kept at `docs/assets/event_graph_handdrawn.jpg`.
-The diagram below is the same model redrawn so it renders on GitHub and can be edited as text.
+![Toll plaza event graph](assets/event_graph.svg)
 
-- Solid arrow: always scheduled. Arrow labelled with a time: scheduled after that delay.
-- `[cond]` on an arrow: edge is only followed if the condition holds.
-- `{ ... }` under an event: state changes executed when the event fires.
-- `S` = free servers in a lane (0/1), `Q` = vehicles waiting in a lane. `i*` = chosen lane.
+At opening the plaza is empty and the peak rate applies. Arrivals are scheduled before the cutoff and assigned a payment class by a Bernoulli draw. Each arrival requests one eligible lane, minimizing its waiting count. Equal waiting counts favor an idle server, and remaining ties are random. A hybrid is eligible for both classes.
 
-```mermaid
-flowchart LR
-    RUN(["<b>Run</b><br/>S_etc(i)=1, Q_etc(i)=0 for i=1..m<br/>S_man(i)=1, Q_man(i)=0 for i=1..n"])
-    ARR(["<b>Vehicle Arrival</b>"])
-    ETCA(["<b>ETC Lane Arrival</b><br/>{ Q_etc(i*)++ }"])
-    MANA(["<b>Manual Lane Arrival</b><br/>{ Q_man(i*)++ }"])
-    ETCS(["<b>Start Service (ETC)</b><br/>{ S_etc(i)--, Q_etc(i)-- }"])
-    ETCE(["<b>End Service (ETC)</b><br/>{ S_etc(i)++ }"])
-    MANS(["<b>Start Service (Manual)</b><br/>{ S_man(i)--, Q_man(i)-- }"])
-    MANE(["<b>End Service (Manual)</b><br/>{ S_man(i)++ }"])
-    CLOSE(["<b>Close Arrivals</b><br/>No new vehicles admitted"])
-    DONE(["<b>Finish</b><br/>All admitted vehicles have departed"])
+When a request is granted, service starts immediately. It ends after a class-specific service time and releases the server. If that lane has a queued vehicle, the next request is granted at the same simulation time in FCFS order. Arrival, service start and departure are implemented in `TollPlaza.handle_vehicle()`.
 
-    RUN -- "t_A, if first arrival is before T" --> ARR
-    RUN -- "T (arrival cutoff)" --> CLOSE
-    ARR -- "t_A, if next arrival is before T" --> ARR
-    ARR -- "P < ETC adoption rate<br/>i* = argmin Q_etc(i)" --> ETCA
-    ARR -- "P >= ETC adoption rate<br/>i* = argmin Q_man(i)" --> MANA
-    ETCA -- "[S_etc(i*) > 0]" --> ETCS
-    ETCS -- "t_etc" --> ETCE
-    ETCE -- "[Q_etc(i) > 0]" --> ETCS
-    MANA -- "[S_man(i*) > 0]" --> MANS
-    MANS -- "t_man" --> MANE
-    MANE -- "[Q_man(i) > 0]" --> MANS
-    CLOSE -- "[all lanes empty and idle]" --> DONE
-    ETCE -- "[arrivals closed and all lanes empty and idle]" --> DONE
-    MANE -- "[arrivals closed and all lanes empty and idle]" --> DONE
-```
+The peak ends at 7,200 s. The current arrival process selects the rate at the time of each gap draw, so a draw before peak end can cross the boundary. At `T`, the model stops admitting vehicles and freezes the time-average areas. With draining enabled, the run finishes when all admitted vehicles have departed.
 
-With `run(drain=True)`, closing at T stops arrivals but lets every queued/in-service
-vehicle finish. The termination guards inspect all lanes, including hybrids if
-configured. Time-average Q(t), B(t) and system population use [0,T), while final
-waiting-time samples include all vehicles admitted before T.
-
-## Mapping to the code (`src/tollplaza`)
-
-| Event graph | Implementation |
-|---|---|
-| Run (initial state) | `Simulator.build()` creates every booth as an idle `simpy.Resource(capacity=1)` |
-| Vehicle Arrival, `t_A` | `Simulator._arrivals()`; exponential gaps, mean `peak_mean` during the peak, else `OFF_PEAK_MEAN` |
-| `P < 0.6` split | `etc_adoption_rate` (Bernoulli draw per vehicle) |
-| `i* = argmin Q` | `TollPlaza.select_booth()`; shortest queue among compatible lanes |
-| Lane Arrival, `Q++` | `booth.server.request()` in `TollPlaza.handle_vehicle()` |
-| Start Service, `S--, Q--` | the request is granted (`yield request`) |
-| End Service, `S++` | `booth.server.release(request)`; SimPy then starts the next queued vehicle (the `Q > 0` edge) |
-| `t_etc`, `t_man` | `Simulator._service_time()`; Uniform(2, 4) and Triangular(8, 25, mode 14) |
-
-The graph has no hybrid lane. With `num_hybrid > 0` a hybrid lane is a lane that accepts both
-vehicle classes, so the arrival edges for both classes can target it. Each vehicle keeps its own
-service-time distribution. A maintenance closure is the same graph with one lane fewer.
+The [original hand-drawn graph](assets/event_graph_handdrawn.jpg) shows the initial two-class design.

@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="600" viewBox="0 0 1120 600" role="img" aria-labelledby="title description">
+  <title id="title">Toll plaza event graph</title>
+  <desc id="description">Opening and peak start initialize the lanes. Arrivals select a compatible shortest queue. Service starts on a free booth or after the previous vehicle departs. At the closing time no new arrivals enter, and the last departure ends the drained run.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#395879"/>
+    </marker>
+    <style>
+      .node { fill: #eef5fa; stroke: #25567e; stroke-width: 2; }
+      .edge { fill: none; stroke: #395879; stroke-width: 2; marker-end: url(#arrow); }
+      .note { fill: #f5f7f9; stroke: #9aabba; }
+      text { font-family: system-ui, sans-serif; fill: #193550; }
+      .heading { font-size: 19px; font-weight: 700; }
+      .label { font-size: 15px; }
+    </style>
+  </defs>
+  <rect width="1120" height="600" fill="white"/>
+
+  <path class="edge" d="M250 144H368"/>
+  <path class="edge" d="M463 94V62H557V94"/>
+  <path class="edge" d="M660 144H843"/>
+  <path class="edge" d="M965 181V328"/>
+  <path class="edge" d="M844 356H780V176H843"/>
+  <path class="edge" d="M140 181V328"/>
+  <path class="edge" d="M250 390H395"/>
+  <path class="edge" d="M844 390H663"/>
+
+  <rect class="node" x="30" y="104" width="220" height="77" rx="12"/>
+  <text class="heading" x="46" y="132">Open / start peak</text>
+  <text class="label" x="46" y="158">t = 0, all lanes idle and empty</text>
+
+  <rect class="node" x="369" y="95" width="291" height="113" rx="12"/>
+  <text class="heading" x="385" y="122">Arrival</text>
+  <text class="label" x="385" y="146">Assign ETC with probability p</text>
+  <text class="label" x="385" y="169">Choose eligible lane i and request it</text>
+  <text class="label" x="385" y="192">N += 1, queue if busy</text>
+
+  <rect class="node" x="844" y="104" width="235" height="77" rx="12"/>
+  <text class="heading" x="860" y="132">Start service in lane i</text>
+  <text class="label" x="860" y="158">Mark busy, take FCFS head</text>
+
+  <rect class="node" x="844" y="329" width="235" height="87" rx="12"/>
+  <text class="heading" x="860" y="358">Departure from lane i</text>
+  <text class="label" x="860" y="383">Release server, N −= 1</text>
+
+  <rect class="node" x="30" y="329" width="220" height="87" rx="12"/>
+  <text class="heading" x="46" y="358">Close arrivals</text>
+  <text class="label" x="46" y="383">Freeze time-average areas</text>
+
+  <rect class="node" x="396" y="329" width="266" height="87" rx="12"/>
+  <text class="heading" x="412" y="358">End of simulation</text>
+  <text class="label" x="412" y="383">All admitted vehicles departed</text>
+
+  <text class="label" x="308" y="120" text-anchor="middle">First gap</text>
+  <text class="label" x="308" y="137" text-anchor="middle">if t &lt; T</text>
+  <text class="label" x="510" y="48" text-anchor="middle">Next gap, if arrival is before T</text>
+  <text class="label" x="751" y="133" text-anchor="middle">Idle lane, no delay</text>
+  <text class="label" x="792" y="253">Qᵢ &gt; 0</text>
+  <text class="label" x="792" y="275">No delay</text>
+  <text class="label" x="981" y="253">Service</text>
+  <text class="label" x="981" y="275">duration</text>
+  <text class="label" x="153" y="270">At T = 43,200 s</text>
+  <text class="label" x="326" y="379" text-anchor="middle">N = 0</text>
+  <text class="label" x="753" y="379" text-anchor="middle">Closed and N = 0</text>
+
+  <rect class="note" x="30" y="448" width="1049" height="124" rx="9"/>
+  <text class="label" x="46" y="474">State per lane: Qᵢ waiting, Bᵢ busy/idle. Plaza state: N vehicles inside and an arrivals-closed flag.</text>
+  <text class="label" x="46" y="500">Route by waiting count, then prefer idle, then break ties uniformly. Dedicated lanes accept their class and hybrids accept both.</text>
+  <text class="label" x="46" y="526">Service by vehicle class: triangular(8, 14, 25) s for manual and uniform(2, 4) s for ETC.</text>
+  <text class="label" x="46" y="552">Exponential gap mean: 3 s before peak end at 7,200 s and 8 s afterwards, using the time of the draw.</text>
+</svg>
