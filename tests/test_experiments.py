@@ -1,9 +1,11 @@
 import pytest
 
 from tollplaza import Simulator
-from tollplaza.experiments import (LaneTrace, confidence_interval, paired_difference,
-                                   required_replications, run_experiment, run_replications,
-                                   run_trace, scenario_grid, summarize)
+from tollplaza import experiments
+from tollplaza.experiments import (LaneTrace, confidence_interval, delay_precision,
+                                   paired_difference, required_replications, run_experiment,
+                                   run_precision_experiment, run_replications, run_trace,
+                                   scenario_grid, summarize)
 
 pytest.importorskip("scipy")
 
@@ -72,3 +74,25 @@ def test_experiment_uses_common_seeds_and_summarizes():
     assert {t["scenario"] for t in table} == {s["scenario"] for s in grid}
     diff = paired_difference(rows, "M3-ETC60-standard", "M3-ETC60-hybrid", "avg_wait_manual")
     assert diff["n"] == 3
+
+
+def test_precision_run_extends_matched_layouts_and_reports_unmet_lane_at_cap(monkeypatch):
+    grid = scenario_grid(manual=(3,), etc_rates=(0.6,))
+
+    def simulate(scenarios, n, seed0=1, **kwargs):
+        return [
+            {"scenario": scenario["scenario"], "seed": seed, "avg_wait_manual": 3.0,
+             "avg_wait_etc": 0.1, "ETC_1_avg_wait": 0.1,
+             **({"Hybrid_1_avg_wait": 20.0 * (seed % 2)} if scenario["num_hybrid"] else {})}
+            for scenario in scenarios
+            for seed in range(seed0, seed0 + n)
+        ]
+
+    monkeypatch.setattr(experiments, "run_experiment", simulate)
+    rows = run_precision_experiment(grid, pilot_n=4, max_n=6)
+    for scenario in grid:
+        assert [r["seed"] for r in rows if r["scenario"] == scenario["scenario"]] == list(range(1, 7))
+    missed = [check for check in delay_precision(rows, pilot_n=4) if not check["met"]]
+    assert [(check["metric"], check["n"], check["beta"]) for check in missed] == [
+        ("Hybrid_1_avg_wait", 6, 1.0)
+    ]

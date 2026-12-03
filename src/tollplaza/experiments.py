@@ -193,6 +193,67 @@ def run_experiment(scenarios, n, seed0=1, drain=True, progress=None, **common):
     return rows
 
 
+def delay_precision(rows, pilot_n=10, conf=0.95):
+    """Pilot targets and achieved pointwise intervals for active lane and class waits."""
+    groups = {}
+    for row in rows:
+        groups.setdefault(row["scenario"], []).append(row)
+
+    checks = []
+    for name, members in groups.items():
+        members = sorted(members, key=lambda row: row["seed"])
+        metrics = ["avg_wait_manual", "avg_wait_etc"]
+        metrics += sorted(key for key, value in members[0].items()
+                          if key.endswith("_avg_wait") and math.isfinite(value))
+        for metric in metrics:
+            values = [row[metric] for row in members]
+            pilot = values[:pilot_n]
+            floor = 0.05 if metric.startswith("ETC_") or metric == "avg_wait_etc" else 1.0
+            beta = max(0.10 * abs(sum(pilot) / len(pilot)), floor)
+            initial = confidence_interval(pilot, conf)
+            final = confidence_interval(values, conf)
+            checks.append({
+                "scenario": name, "metric": metric,
+                "pilot_n": len(pilot), "pilot_half_width": initial["half_width"],
+                "required_n": required_replications(pilot, epsilon=beta, conf=conf),
+                "beta": beta, **final, "met": final["half_width"] <= beta,
+            })
+    return checks
+
+
+def run_precision_experiment(scenarios, pilot_n=10, max_n=200, conf=0.95, progress=None, **common):
+    """Extend each matched layout pair by seed until delay targets are met or capped."""
+    if not 2 <= pilot_n <= max_n:
+        raise ValueError("Require 2 <= pilot_n <= max_n.")
+    pairs = {}
+    for scenario in scenarios:
+        pair = scenario["manual_lanes"], scenario["etc_rate"]
+        pairs.setdefault(pair, []).append(scenario)
+
+    rows = []
+    for pair in pairs.values():
+        matched = run_experiment(pair, n=pilot_n, progress=progress, **common)
+        n = pilot_n
+        while n < max_n:
+            checks = delay_precision(matched, pilot_n, conf)
+            missed = [check for check in checks if not check["met"]]
+            if not missed:
+                break
+            if n == pilot_n:
+                needed = max(check["required_n"] for check in missed)
+            else:
+                # The t critical value decreases as n grows, so holding it fixed
+                # in this estimate is conservative for the current variance.
+                needed = max(math.ceil(n * (check["half_width"] / check["beta"]) ** 2)
+                             for check in missed)
+            next_n = min(max_n, needed)
+            matched.extend(run_experiment(pair, n=next_n - n, seed0=n + 1,
+                                          progress=progress, **common))
+            n = next_n
+        rows.extend(matched)
+    return rows
+
+
 def summarize(rows, metrics, by="scenario", conf=0.95):
     """One row per group with mean and CI half-width of each metric."""
     groups = {}
