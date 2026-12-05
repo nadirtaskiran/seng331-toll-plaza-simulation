@@ -49,6 +49,20 @@ results = sim.run(drain=True) # finish all vehicles admitted before closing
 print(sim.summary())
 ```
 
+## Animation scenarios
+
+The animation supports a hybrid lane, random continuous two-hour peak windows,
+and controls to jump to the peak or restart with a new seed:
+
+```powershell
+.\.venv\Scripts\python.exe visualization/animation.py --hybrid --random-peak
+```
+
+See `visualization/README.md` for the short demo and full-day options. Analytical
+experiments remain deterministic for a selected seed and fixed `peak_start`
+(seconds, default 0). For example, `Simulator(peak_start=14400)` moves the peak
+to hours 4-6 of the default 12-hour day.
+
 ## Closing and finishing the day
 
 New arrivals stop at `simulation_time` (vehicles exactly at the cutoff are not

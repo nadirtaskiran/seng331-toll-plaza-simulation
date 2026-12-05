@@ -17,9 +17,10 @@ Experimental factors map to constructor arguments:
 
 Random numbers come from four independent streams derived from `seed`:
 arrivals, payment types, service times and lane tie-breaking. Each vehicle's
-service time is drawn when it arrives. With the same seed, every configuration
-therefore sees exactly the same vehicles (arrival times, payment types and
-service demands), which gives common random numbers across scenarios.
+service time is drawn when it arrives. With the same seed and traffic parameters,
+different lane layouts therefore see exactly the same vehicles (arrival times,
+payment types and service demands). The peak starts at peak_start (default 0)
+and lasts peak_duration seconds.
 
 For visualisation, pass `on_event=callback`. The callback is invoked as
     callback(event, time, vehicle, booth)
@@ -28,6 +29,7 @@ also be advanced in steps: sim.run(until=t) may be called repeatedly with an
 increasing t, and sim.snapshot() returns the live state of every lane.
 """
 
+import math
 import random
 
 import simpy
@@ -52,10 +54,19 @@ class Simulator:
                  num_etc=2,
                  num_hybrid=0,
                  seed=42,
-                 on_event=None):
+                 on_event=None,
+                 peak_start=0):
+
+        if not math.isfinite(peak_start) or peak_start < 0:
+            raise ValueError("peak_start must be finite and non-negative.")
+        if not math.isfinite(peak_duration) or peak_duration < 0:
+            raise ValueError("peak_duration must be finite and non-negative.")
+        if not math.isfinite(peak_mean) or peak_mean <= 0:
+            raise ValueError("peak_mean must be finite and positive.")
 
         self.simulation_time = simulation_time
         self.peak_duration = peak_duration
+        self.peak_start = peak_start
         self.peak_mean = peak_mean
         self.etc_adoption_rate = etc_adoption_rate
         self.num_manual = num_manual
@@ -113,13 +124,46 @@ class Simulator:
     def _service_time(self, vehicle, booth):
         return vehicle.service_demand
 
+    def arrival_mean(self, time):
+        """Mean interarrival seconds at a given time in the observed day."""
+        in_peak = self.peak_start <= time < self.peak_start + self.peak_duration
+        return self.peak_mean if in_peak else self.OFF_PEAK_MEAN
+
+    def _next_arrival_time(self):
+        """Carry the sampled exponential hazard across traffic-rate boundaries.
+
+        A gap sampled before a rate change must not keep the old rate through
+        that boundary. Reuse its remaining hazard with the new mean instead.
+        Exactly one exponential draw is consumed per prospective arrival.
+        """
+        time = self.env.now
+        mean = self.arrival_mean(time)
+        remaining = self.arrival_rng.expovariate(1 / mean)
+        boundaries = sorted({self.peak_start,
+                             self.peak_start + self.peak_duration,
+                             self.simulation_time})
+        for boundary in boundaries:
+            if boundary <= time:
+                continue
+            if boundary > self.simulation_time:
+                break
+            segment = boundary - time
+            if remaining < segment:
+                return time + remaining
+            remaining -= segment
+            time = boundary
+            if time >= self.simulation_time:
+                return None
+            next_mean = self.arrival_mean(time)
+            remaining *= next_mean / mean
+            mean = next_mean
+        return None
+
     def _arrivals(self):
         vehicle_id = 0
         while True:
-            mean = (self.peak_mean if self.env.now < self.peak_duration
-                    else self.OFF_PEAK_MEAN)
-            gap = self.arrival_rng.expovariate(1 / mean)
-            if self.env.now + gap >= self.simulation_time:
+            arrival_time = self._next_arrival_time()
+            if arrival_time is None:
                 # Admit vehicles only in [0, simulation_time). Keep a closing
                 # event even if the last vehicle leaves before the cutoff.
                 yield self.env.timeout(self.simulation_time - self.env.now)
@@ -127,7 +171,7 @@ class Simulator:
                 self._arrivals_closed = True
                 self._check_completion()
                 return
-            yield self.env.timeout(gap)
+            yield self.env.timeout(arrival_time - self.env.now)
 
             vehicle_id += 1
             etc_equipped = self.payment_rng.random() < self.etc_adoption_rate

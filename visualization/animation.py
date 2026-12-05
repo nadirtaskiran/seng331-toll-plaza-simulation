@@ -6,6 +6,7 @@ Run from the repository root:
 
 import argparse
 import math
+import random
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,12 +16,22 @@ from tollplaza import Simulator
 class AnimationState:
     """Keep simulation time and payment colours outside the drawing code."""
 
-    def __init__(self, duration=600, seed=42, drain=True):
+    def __init__(self, duration=600, seed=42, drain=True, hybrid=False,
+                 peak_start=0, random_peak=False, peak_duration=2 * 3600):
         if not math.isfinite(duration) or duration <= 0:
             raise ValueError("Duration must be a positive, finite number of seconds.")
         self.duration = duration
         self.seed = seed
         self.drain = drain
+        self.hybrid = hybrid
+        self.fixed_peak_start = peak_start
+        self.random_peak = random_peak
+        self.peak_duration = peak_duration
+        if random_peak and (not math.isfinite(peak_duration) or peak_duration <= 0
+                            or duration < peak_duration):
+            raise ValueError("A random peak must fit entirely inside the arrival period (at least 7200 s for a two-hour peak).")
+        if random_peak and peak_start != 0:
+            raise ValueError("Choose either a fixed peak start or a random peak.")
         self.reset()
 
     def _on_event(self, event, time, vehicle, booth):
@@ -35,9 +46,23 @@ class AnimationState:
         self.time = 0.0
         self.payment_types = {}
         self.events = []
+        # A separate presentation stream preserves the engine's common inputs.
+        peak_rng = random.Random(f"peak-window:{self.seed}")
+        self.peak_start = (peak_rng.uniform(0, self.duration - self.peak_duration)
+                           if self.random_peak else self.fixed_peak_start)
         self.sim = Simulator(
-            simulation_time=self.duration, seed=self.seed, on_event=self._on_event
+            simulation_time=self.duration, seed=self.seed, on_event=self._on_event,
+            num_manual=2 if self.hybrid else 3, num_etc=2,
+            num_hybrid=1 if self.hybrid else 0,
+            peak_start=self.peak_start, peak_duration=self.peak_duration,
         ).build()
+
+    @property
+    def peak_end(self):
+        return self.peak_start + self.peak_duration
+
+    def is_peak(self):
+        return self.peak_start <= self.time < self.peak_end
 
     def advance(self, seconds):
         """Close arrivals at duration, then optionally finish admitted cars."""
@@ -157,14 +182,13 @@ class TollPlazaViewer:
         self.motion = MotionLayout(self.VISIBLE_QUEUE)
         self.visual_time = 0.0
         self.fig = plt.figure(figsize=(13, 7), facecolor="#f4f7fb")
-        self.ax = self.fig.add_axes([0.06, 0.24, 0.88, 0.56])
+        self.ax = self.fig.add_axes([0.06, 0.24, 0.88, 0.535])
         self.fig.suptitle("TOLL PLAZA", x=0.06, y=0.97, ha="left",
                           fontsize=24, fontweight="bold", color="#17263b")
-        self.fig.text(0.06, 0.90,
-                      "Live SimPy state  |  3 manual booths + 2 ETC gates  |  Seed "
-                      + str(state.seed), fontsize=11, color="#46576d")
+        self.config_text = self.fig.text(0.06, 0.905, "", fontsize=11, color="#46576d")
+        self.peak_text = self.fig.text(0.06, 0.875, "", fontsize=10, color="#46576d")
         self.stats_text = self.fig.text(0.06, 0.84, "", fontsize=12, color="#17263b")
-        self.phase_text = self.fig.text(0.06, 0.805, "", fontsize=10, color="#46576d")
+        self.phase_text = self.fig.text(0.06, 0.80, "", fontsize=10, color="#46576d")
         self.fig.text(0.06, 0.18,
                       "Amber = cash/card    Blue = ETC    Numbers on cars = vehicle IDs",
                       fontsize=10, color="#46576d")
@@ -172,12 +196,16 @@ class TollPlazaViewer:
                       "Motion is schematic; counters follow SimPy. Cars exiting the toll are already counted as departed.",
                       fontsize=9, color="#62738a")
 
-        self.pause_button = Button(self.fig.add_axes([0.06, 0.055, 0.11, 0.055]), "Pause")
-        self.reset_button = Button(self.fig.add_axes([0.19, 0.055, 0.11, 0.055]), "Reset")
-        self.speed_slider = Slider(self.fig.add_axes([0.48, 0.07, 0.38, 0.025]),
+        self.pause_button = Button(self.fig.add_axes([0.06, 0.055, 0.09, 0.055]), "Pause")
+        self.reset_button = Button(self.fig.add_axes([0.17, 0.055, 0.09, 0.055]), "Reset")
+        self.new_day_button = Button(self.fig.add_axes([0.28, 0.055, 0.11, 0.055]), "New day")
+        self.peak_button = Button(self.fig.add_axes([0.41, 0.055, 0.12, 0.055]), "Go to peak")
+        self.speed_slider = Slider(self.fig.add_axes([0.67, 0.07, 0.23, 0.025]),
                                    "Speed", 1, 60, valinit=speed, valfmt="%0.0fx", valstep=1)
         self.pause_button.on_clicked(self.toggle_pause)
         self.reset_button.on_clicked(self.reset)
+        self.new_day_button.on_clicked(self.new_day)
+        self.peak_button.on_clicked(self.go_to_peak)
         self.speed_slider.on_changed(self.set_speed)
         self.render()
 
@@ -199,6 +227,22 @@ class TollPlazaViewer:
         self.pause_button.label.set_text("Pause")
         self.render()
         self.fig.canvas.draw_idle()
+
+    def new_day(self, event=None):
+        self.state.seed = random.SystemRandom().randrange(2 ** 32)
+        self.reset()
+
+    def go_to_peak(self, event=None):
+        if self.state.time < self.state.peak_start and not self.state.finished:
+            self.state.advance(self.state.peak_start - self.state.time)
+            self.visual_time = self.state.time
+            self.render()
+            self.fig.canvas.draw_idle()
+
+    @staticmethod
+    def clock(seconds):
+        seconds = int(seconds)
+        return f"{seconds // 3600:02}:{seconds % 3600 // 60:02}:{seconds % 60:02}"
 
     def _draw_car(self, x, y, vehicle_id, kind):
         from matplotlib.patches import FancyBboxPatch, Rectangle
@@ -229,17 +273,20 @@ class TollPlazaViewer:
         for row, lane in enumerate(lanes):
             y = len(lanes) - row - 1
             self.ax.add_patch(Rectangle((0, y - 0.43), 25.8, 0.86,
-                                        facecolor="#e1e8f0", edgecolor="none"))
+                                        facecolor="#e9e3f4" if lane["type"] == "HYBRID" else "#e1e8f0",
+                                        edgecolor="none"))
             self.ax.plot([0, 25.8], [y - 0.43, y - 0.43], "--",
                          color="#a9b8c9", linewidth=1)
             self.ax.text(-0.4, y + 0.08, lane["booth_id"].replace("_", " "),
                          ha="right", fontsize=11, fontweight="bold", color="#17263b")
-            self.ax.text(-0.4, y - 0.20, "CASH / CARD" if lane["type"] == "MANUAL" else "ETC TAG",
+            label = {"MANUAL": "CASH / CARD", "ETC": "ETC TAG", "HYBRID": "CASH/CARD + ETC"}[lane["type"]]
+            self.ax.text(-0.4, y - 0.20, label,
                          ha="right", fontsize=8, color="#62738a")
             self.ax.add_patch(Rectangle((19.1, y - 0.37), 1.2, 0.74,
                                         facecolor="#df7d79" if lane["busy"] else "#8dceb5",
                                         edgecolor="#62738a"))
-            self.ax.text(19.7, y, "TOLL", ha="center", va="center", fontsize=8)
+            self.ax.text(19.7, y, "HYBRID" if lane["type"] == "HYBRID" else "TOLL",
+                         ha="center", va="center", fontsize=7)
             self.ax.text(26.1, y + 0.08, "BUSY" if lane["busy"] else "IDLE",
                          fontsize=9, fontweight="bold", color="#17263b")
             self.ax.text(26.1, y - 0.20, f"Waiting: {lane['queue_length']}",
@@ -254,9 +301,14 @@ class TollPlazaViewer:
         for vid, car in self.motion.cars.items():
             self._draw_car(car.position(self.visual_time), lane_y[car.booth_id], vid, car.kind)
 
-        seconds = int(self.state.time)
-        clock = f"{seconds // 3600:02}:{seconds % 3600 // 60:02}:{seconds % 60:02}"
-        phase = "PEAK" if self.state.time < 2 * 3600 else "OFF-PEAK"
+        config = "2 manual + 2 ETC + 1 hybrid" if self.state.hybrid else "3 manual + 2 ETC"
+        self.config_text.set_text(f"Live SimPy state  |  {config}  |  Seed {self.state.seed}")
+        mode = "random start" if self.state.random_peak else "fixed start"
+        self.peak_text.set_text(
+            f"Peak {self.clock(self.state.peak_start)} - {self.clock(self.state.peak_end)} ({mode})"
+            f"  |  Arrivals close {self.clock(self.state.duration)}")
+        clock = self.clock(self.state.time)
+        phase = "PEAK" if self.state.is_peak() else "OFF-PEAK"
         if self.state.finished:
             status = "Finished - all admitted cars served" if self.state.drain else "Stopped at cutoff"
         elif results["arrivals_closed"]:
@@ -298,10 +350,14 @@ class TollPlazaViewer:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--duration", type=float, default=600, help="Arrival cutoff in seconds (default: 600); then drain remaining cars")
+    parser.add_argument("--duration", type=float, default=None, help="Arrival cutoff in seconds; default 600, or 43200 with --random-peak")
     parser.add_argument("--no-drain", action="store_true", help="Stop at the cutoff with remaining cars still inside")
-    parser.add_argument("--speed", type=float, default=5, help="Simulated seconds per nominal playback second, 1-60")
+    parser.add_argument("--speed", type=float, default=None, help="Playback speed, 1-60; default 5, or 60 with --random-peak")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--hybrid", action="store_true", help="Convert one manual booth to a hybrid (five lanes total)")
+    peak_group = parser.add_mutually_exclusive_group()
+    peak_group.add_argument("--random-peak", action="store_true", help="Choose a continuous two-hour peak within the day, reproducible by seed")
+    peak_group.add_argument("--peak-start", type=float, default=0, help="Fixed peak start in simulation seconds (default 0)")
     parser.add_argument("--preview", type=Path, help="Save a still PNG instead of opening a window")
     parser.add_argument("--preview-time", type=float, default=60, help="Simulation time for a still preview")
     args = parser.parse_args()
@@ -309,8 +365,12 @@ def main():
         import matplotlib
         matplotlib.use("Agg")
     try:
-        state = AnimationState(args.duration, args.seed, drain=not args.no_drain)
-        viewer = TollPlazaViewer(state, args.speed)
+        duration = args.duration if args.duration is not None else (43200 if args.random_peak else 600)
+        speed = args.speed if args.speed is not None else (60 if args.random_peak else 5)
+        state = AnimationState(duration, args.seed, drain=not args.no_drain,
+                               hybrid=args.hybrid, peak_start=args.peak_start,
+                               random_peak=args.random_peak)
+        viewer = TollPlazaViewer(state, speed)
         if args.preview is not None:
             state.advance(args.preview_time)
             viewer.render()

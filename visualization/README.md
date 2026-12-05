@@ -1,6 +1,6 @@
 # Visualization
 
-## First 2D animation
+## 2D animation
 
 From the repository root on Windows, after installing `.[notebook,dev]`:
 
@@ -42,8 +42,44 @@ Options and a headless still preview:
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-This version supports the baseline lane layout. Hybrid/scenario controls and
-notebook embedding can be added separately.
+The baseline and hybrid layouts are supported; see the demonstration options below.
+
+## Hybrid lane and random peak demonstration
+
+```powershell
+.\.venv\Scripts\python.exe visualization/animation.py --hybrid --random-peak
+```
+
+- `--hybrid` converts one manual booth: 2 manual + 2 ETC + 1 hybrid, still five
+  lanes. The purple hybrid lane accepts both amber cash/card and blue ETC cars.
+  Each vehicle keeps its own payment-type service distribution.
+- `--random-peak` defaults to a 12-hour arrival period at 60x playback. It places
+  one continuous two-hour peak uniformly within the day. The selected window
+  and whether traffic is currently PEAK or OFF-PEAK appear above the lanes.
+  A shorter explicitly requested day must still contain the full two-hour peak.
+- **Go to peak** advances the model to the start of that day's peak, including
+  the preceding traffic, so the user can inspect rush hour without watching all
+  the preceding off-peak playback.
+- **New day** chooses a fresh seed and restarts. In random-peak mode it also
+  chooses a new peak window. The displayed seed can be reused with `--seed`.
+- **Reset** replays exactly the same day, including the same peak window, and
+  preserves playback speed. Pause/resume also works after jumping to the peak.
+
+Other examples:
+
+```powershell
+.\.venv\Scripts\python.exe visualization/animation.py --hybrid --duration 60 --speed 5
+.\.venv\Scripts\python.exe visualization/animation.py --random-peak --seed 7
+.\.venv\Scripts\python.exe visualization/animation.py --duration 43200 --peak-start 14400 --speed 60
+```
+
+For main experiments use a fixed `peak_start` across configurations. Randomizing
+the peak is an opt-in animation demonstration; it does not change the experiment
+helpers or the engine default of a peak starting at zero. The engine carries
+the remaining exponential hazard across peak boundaries, so the changed arrival
+rate takes effect at the selected times even when a sampled gap crosses a boundary.
+
+Notebook embedding can be added when assembling the final submission.
 
 ## Engine interface
 
