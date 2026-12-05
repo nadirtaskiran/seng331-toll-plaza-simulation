@@ -161,3 +161,75 @@ def test_view_finishes_last_exit_and_resets_after_draining():
         assert not state.events
     finally:
         plt.close(viewer.fig)
+
+
+def test_random_peak_fits_day_is_repeatable_and_independent_of_lane_layout():
+    state = AnimationState(duration=43200, seed=7, random_peak=True)
+    peak = state.peak_start
+    assert 0 <= peak <= 36000
+    assert state.peak_end - peak == pytest.approx(7200)
+    state.advance(30)
+    before = list(state.events)
+    state.reset()
+    assert state.peak_start == peak
+    state.advance(30)
+    assert state.events == before
+    hybrid = AnimationState(duration=43200, seed=7, random_peak=True, hybrid=True)
+    assert hybrid.peak_start == peak
+    other_day = AnimationState(duration=43200, seed=8, random_peak=True)
+    assert other_day.peak_start != peak
+
+
+def test_random_peak_must_fit_but_short_fixed_demo_still_works():
+    with pytest.raises(ValueError, match="fit entirely"):
+        AnimationState(duration=600, random_peak=True)
+    assert AnimationState(duration=600).peak_start == 0
+
+
+def test_hybrid_view_shows_both_vehicle_types_in_the_same_lane():
+    import matplotlib.pyplot as plt
+
+    state = AnimationState(duration=600, hybrid=True)
+    state.advance(600)
+    hybrid_kinds = {kind for event, time, vid, kind, bid in state.events
+                    if event == "arrival" and bid == "Hybrid_1"}
+    assert hybrid_kinds == {"MANUAL", "ETC"}
+    viewer = TollPlazaViewer(state)
+    try:
+        lanes = state.snapshot()
+        assert len(lanes) == 5
+        assert [lane["type"] for lane in lanes].count("HYBRID") == 1
+        assert "1 hybrid" in viewer.config_text.get_text()
+        assert any(text.get_text() == "CASH/CARD + ETC" for text in viewer.ax.texts)
+        state.advance(1000)
+        assert state.results()["vehicles_inside_at_end"] == 0
+    finally:
+        plt.close(viewer.fig)
+
+
+def test_go_to_peak_and_new_day_controls(monkeypatch):
+    import matplotlib.pyplot as plt
+    import visualization.animation as animation_module
+
+    state = AnimationState(duration=43200, seed=7, random_peak=True, hybrid=True)
+    viewer = TollPlazaViewer(state)
+    try:
+        peak = state.peak_start
+        viewer.go_to_peak()
+        assert state.time == peak
+        assert state.is_peak()
+        assert "PEAK - accepting" in viewer.phase_text.get_text()
+        viewer.reset()
+        assert state.time == 0 and state.peak_start == peak
+        class ChosenSeed:
+            def randrange(self, stop):
+                return 1234
+        monkeypatch.setattr(animation_module.random, "SystemRandom", ChosenSeed)
+        viewer.new_day()
+        assert state.seed == 1234 and state.time == 0
+        assert state.peak_start != peak
+        assert state.hybrid
+        assert not state.events
+        assert "Seed 1234" in viewer.config_text.get_text()
+    finally:
+        plt.close(viewer.fig)
