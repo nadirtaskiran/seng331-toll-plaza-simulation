@@ -3,6 +3,12 @@
 The original hand-drawn graph is kept at `docs/assets/event_graph_handdrawn.jpg`.
 The diagram below is the same model redrawn so it renders on GitHub and can be edited as text.
 
+The final notebook additionally embeds the unified event graph below. Its generic
+compatible lane i covers manual, ETC and hybrid lanes, including closing and
+completion. N counts all vehicles waiting or in service.
+
+![Complete event graph](assets/event_graph_complete.png)
+
 - Solid arrow: always scheduled. Arrow labelled with a time: scheduled after that delay.
 - `[cond]` on an arrow: edge is only followed if the condition holds.
 - `{ ... }` under an event: state changes executed when the event fires.
@@ -57,4 +63,5 @@ waiting-time samples include all vehicles admitted before T.
 
 The graph has no hybrid lane. With `num_hybrid > 0` a hybrid lane is a lane that accepts both
 vehicle classes, so the arrival edges for both classes can target it. Each vehicle keeps its own
-service-time distribution. A maintenance closure is the same graph with one lane fewer.
+service-time distribution. Reducing the available lane count is a daily capacity
+comparison; a timed maintenance closure process is not implemented.

@@ -9,9 +9,9 @@ Confidence intervals need scipy (the `notebook` extra).
 
 Replications follow the team convention: within one configuration each replication
 uses a different seed (seed0, seed0 + 1, ...); across configurations the same seed
-sequence is reused. Because the Simulator keeps separate random streams for
-arrivals, payment types, service times and tie-breaking, the same seed gives
-every configuration identical vehicles, i.e. common random numbers.
+sequence is reused. Separate streams give identical vehicles across lane layouts
+with the same traffic parameters. Changing ETC adoption intentionally changes
+payment types while retaining the same underlying arrival/payment variates.
 """
 
 import math
@@ -146,6 +146,83 @@ def required_replications(pilot_values, epsilon=None, relative=None, conf=0.95, 
         if n > max_n:
             raise ValueError(f"More than {max_n} replications would be needed.")
     return n
+
+
+def wait_precision(rows, pilot_n=10, conf=0.95, relative=0.10,
+                   manual_floor=1.0, etc_floor=0.05):
+    """Check achieved CI widths for both classes and every existing booth.
+
+    Targets are fixed from the first pilot_n seeds, not loosened after observing
+    the final sample. Each row is one independent day's output. The pilot's n*
+    is an estimate: the achieved interval must still be checked after extension.
+    Intervals are nominal individual Student-t intervals, not simultaneous ones.
+    """
+    if pilot_n < 2:
+        raise ValueError("pilot_n must be at least two.")
+    if relative < 0 or manual_floor <= 0 or etc_floor <= 0:
+        raise ValueError("Precision settings require non-negative relative error and positive floors.")
+    groups = {}
+    for row in rows:
+        groups.setdefault(row.get("scenario", "baseline"), []).append(row)
+    checks = []
+    for name, members in groups.items():
+        members = sorted(members, key=lambda r: r["seed"])
+        if len(members) < pilot_n or len({r["seed"] for r in members}) != len(members):
+            raise ValueError("Each scenario needs distinct seeds and at least pilot_n replications.")
+        metrics = ["avg_wait_manual", "avg_wait_etc"] + sorted({
+            key for row in members for key in row if key.endswith("_avg_wait")})
+        for metric in metrics:
+            values = [row.get(metric) for row in members]
+            if any(value is None or not math.isfinite(float(value)) for value in values):
+                continue  # A booth absent from this layout has no observations.
+            values = [float(value) for value in values]
+            pilot = values[:pilot_n]
+            floor = etc_floor if metric == "avg_wait_etc" or metric.startswith("ETC_") else manual_floor
+            beta = max(relative * abs(sum(pilot) / pilot_n), floor)
+            ci = confidence_interval(values, conf)
+            checks.append({
+                "scenario": name, "metric": metric, "n": len(values),
+                "pilot_n": pilot_n, "target_half_width": beta,
+                "mean": ci["mean"], "half_width": ci["half_width"],
+                "low": ci["low"], "high": ci["high"],
+                "meets_target": ci["half_width"] <= beta * (1 + 1e-12),
+                "pilot_required_n": required_replications(pilot, epsilon=beta, conf=conf),
+                "estimated_required_n": required_replications(values, epsilon=beta, conf=conf),
+            })
+    return checks
+
+
+def run_precision_experiment(scenarios, pilot_n=10, max_n=500, seed0=1,
+                             existing_rows=(), progress=None, conf=0.95, **common):
+    """Extend equally sized scenario cohorts until every wait target is met.
+
+    Existing rows must use the requested model parameters and consecutive seeds.
+    Callers loading a file should verify its provenance before passing it here.
+    Raising at max_n prevents silently claiming an unmet target was reached.
+    """
+    rows = list(existing_rows)
+    if not rows:
+        rows = run_experiment(scenarios, pilot_n, seed0=seed0, progress=progress, **common)
+    expected = {sc["scenario"] for sc in scenarios}
+    groups = {name: sorted(r["seed"] for r in rows if r["scenario"] == name) for name in expected}
+    sizes = {len(seeds) for seeds in groups.values()}
+    if {r["scenario"] for r in rows} != expected or len(sizes) != 1:
+        raise ValueError("Existing rows must cover every scenario equally.")
+    n = next(iter(sizes))
+    if any(seeds != list(range(seed0, seed0 + n)) for seeds in groups.values()):
+        raise ValueError("Existing seeds must be distinct and consecutive.")
+    while True:
+        checks = wait_precision(rows, pilot_n=pilot_n, conf=conf)
+        unmet = [check for check in checks if not check["meets_target"]]
+        if not unmet:
+            return rows
+        target = max(check["estimated_required_n"] for check in unmet)
+        if n >= max_n:
+            raise ValueError(f"Precision targets remain unmet at max_n={max_n}.")
+        target = min(max_n, max(n + 1, target))
+        rows.extend(run_experiment(scenarios, target - n, seed0=seed0 + n,
+                                   progress=progress, **common))
+        n = target
 
 
 # ---------- scenario grid ----------
