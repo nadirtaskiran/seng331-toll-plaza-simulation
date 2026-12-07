@@ -233,3 +233,32 @@ def test_go_to_peak_and_new_day_controls(monkeypatch):
         assert "Seed 1234" in viewer.config_text.get_text()
     finally:
         plt.close(viewer.fig)
+
+
+def test_buffered_frames_match_full_redraw_after_reset_and_resize():
+    """Cached roads must not leave ghosts or stale counters after controls."""
+    import numpy as np
+    import matplotlib.pyplot as plt
+
+    state = AnimationState(duration=60, hybrid=True)
+    viewer = TollPlazaViewer(state)
+    try:
+        viewer._enable_blitting()
+        for time in (10, 25, 60, 100):
+            state.advance(time - state.time)
+            viewer.render()
+            viewer._paint()
+            buffered = np.asarray(viewer.fig.canvas.buffer_rgba()).copy()
+            viewer.fig.canvas.draw()
+            np.testing.assert_array_equal(buffered, np.asarray(viewer.fig.canvas.buffer_rgba()))
+        viewer.reset()
+        viewer.fig.set_size_inches(10, 6)
+        viewer.fig.canvas.draw()
+        viewer.frame(0)
+        viewer._paint()
+        buffered = np.asarray(viewer.fig.canvas.buffer_rgba()).copy()
+        viewer.fig.canvas.draw()
+        np.testing.assert_array_equal(buffered, np.asarray(viewer.fig.canvas.buffer_rgba()))
+        assert "Arrived 0" in viewer.stats_text.get_text()
+    finally:
+        plt.close(viewer.fig)

@@ -17,6 +17,9 @@ Cars ease into queue positions and toward the gate. After departure, a short exi
 transition is drawn. Exit cars are already counted as departed, not inside.
 These movements are presentation only: physical driving and lane-changing are
 not added to the SimPy model, and its service/waiting times are unchanged.
+The viewer reuses road and vehicle artists. On backends that support blitting,
+only moving cars, gate colours and counters are repainted each frame; resizing
+or using a control refreshes the cached background. Other backends use full redraws.
 
 - **Pause / Resume:** stop or continue the simulation clock.
 - **Reset:** restart with the same seed, retaining the selected playback speed.
