@@ -187,6 +187,8 @@ class TollPlazaViewer:
         self._blitting = False
         self._background = None
         self.fig = plt.figure(figsize=(13, 7), facecolor="#f4f7fb")
+        self.canvas = self.fig.canvas
+        self._closed = False
         self.ax = self.fig.add_axes([0.06, 0.24, 0.88, 0.535])
         self.fig.suptitle("TOLL PLAZA", x=0.06, y=0.97, ha="left",
                           fontsize=24, fontweight="bold", color="#17263b")
@@ -407,7 +409,9 @@ class TollPlazaViewer:
             for artist in (self.config_text, self.peak_text, self.stats_text, self.phase_text):
                 artist.draw(event.renderer)
             return
-        self._background = self.fig.canvas.copy_from_bbox(self.fig.bbox)
+        if self._closed or event.canvas is not self.canvas:
+            return
+        self._background = self.canvas.copy_from_bbox(self.fig.bbox)
         self._draw_dynamic()
 
     def _enable_blitting(self):
@@ -418,17 +422,29 @@ class TollPlazaViewer:
         self.fig.canvas.draw()
 
     def _paint(self):
-        if self._background is None:
-            self.fig.canvas.draw_idle()
+        # Exporting temporarily replaces Figure.canvas; a queued GUI timer must
+        # never blit into that temporary canvas, or into a closed window.
+        if self._closed or self.fig.canvas is not self.canvas or self.canvas.is_saving():
             return
-        self.fig.canvas.restore_region(self._background)
+        if self._background is None:
+            self.canvas.draw_idle()
+            return
+        self.canvas.restore_region(self._background)
         self._draw_dynamic()
-        self.fig.canvas.blit(self.fig.bbox)
+        self.canvas.blit(self.fig.bbox)
 
     def _tick(self):
-        if self.running:
+        if (self.running and not self._closed and self.fig.canvas is self.canvas
+                and not self.canvas.is_saving()):
             self.frame(0)
             self._paint()
+
+    def _on_close(self, event):
+        self._closed = True
+        self.running = False
+        self._background = None
+        if self.animation is not None:
+            self.animation.stop()
 
     def show(self):
         import matplotlib.pyplot as plt
@@ -437,7 +453,7 @@ class TollPlazaViewer:
             self._enable_blitting()
             self.animation = self.fig.canvas.new_timer(interval=self.INTERVAL_MS)
             self.animation.add_callback(self._tick)
-            self.fig.canvas.mpl_connect("close_event", lambda event: self.animation.stop())
+            self.fig.canvas.mpl_connect("close_event", self._on_close)
             self.animation.start()
         else:
             from matplotlib.animation import FuncAnimation

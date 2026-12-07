@@ -262,3 +262,42 @@ def test_buffered_frames_match_full_redraw_after_reset_and_resize():
         assert "Arrived 0" in viewer.stats_text.get_text()
     finally:
         plt.close(viewer.fig)
+
+
+def test_queued_timer_skips_temporary_export_canvas_and_resumes():
+    import matplotlib.pyplot as plt
+    from matplotlib.backend_bases import FigureCanvasBase
+
+    viewer = TollPlazaViewer(AnimationState(duration=60))
+    try:
+        viewer._enable_blitting()
+        original = viewer.fig.canvas
+        # Match the reported failure: an export canvas has no restore_region.
+        FigureCanvasBase(viewer.fig)
+        viewer._tick()
+        viewer._paint()
+        assert viewer.state.time == 0
+        viewer.fig.set_canvas(original)
+        viewer._tick()
+        assert viewer.state.time > 0
+    finally:
+        viewer.fig.set_canvas(viewer.canvas)
+        plt.close(viewer.fig)
+
+
+def test_queued_timer_is_harmless_after_window_closes():
+    import matplotlib.pyplot as plt
+    from unittest.mock import Mock
+
+    viewer = TollPlazaViewer(AnimationState(duration=60))
+    try:
+        viewer._enable_blitting()
+        viewer.animation = Mock()
+        viewer._on_close(None)
+        viewer._tick()
+        viewer._paint()
+        viewer.animation.stop.assert_called_once()
+        assert viewer.state.time == 0
+        assert not viewer.running
+    finally:
+        plt.close(viewer.fig)
