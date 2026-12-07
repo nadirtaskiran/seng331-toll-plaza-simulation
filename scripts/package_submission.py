@@ -28,7 +28,8 @@ def main():
     files = [ROOT / name for name in ("README.md", "pyproject.toml", "uv.lock", ".gitignore")]
     for directory in ("src", "visualization", "notebooks", "docs", "tests", "reports", "scripts"):
         files.extend(p for p in (ROOT / directory).rglob("*") if p.is_file()
-                     and "__pycache__" not in p.parts and p.suffix != ".pyc")
+                     and not {"__pycache__", ".ipynb_checkpoints"}.intersection(p.parts)
+                     and p.suffix != ".pyc")
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for file in sorted(set(files)):
             archive.write(file, "SENG331-P14/" + file.relative_to(ROOT).as_posix())
