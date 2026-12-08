@@ -24,7 +24,7 @@ süresini ayrıca raporluyoruz.”
 Gösterim sırası: kısa hibrit demo, Pause/Resume, Reset, rastgele yoğun dönem,
 Go to peak, New day. Hareketleri yakından göstermek için hızı düşürün.
 
-## Emanuel: model ve olay çizgesi
+## Emmanuel: model ve olay çizgesi
 
 - Araç, kaynak, kuyruk ve sistem durumu kavramlarını açıklayın.
 - Geliş, kuyruğa katılma, hizmet başlangıcı ve bitişi olaylarını takip edin.
@@ -36,6 +36,12 @@ Go to peak, New day. Hareketleri yakından göstermek için hızı düşürün.
   parametreleriyle farklı düzenlere aynı araçların verilmesini sağlar.
 
 ## Emre: analiz
+
+Önce 4. bölümdeki tasarım matrisinde 3 manuel, 2 ETC ve %60 ETC oranlı temel
+satırı gösterin. Aynı trafik oranında bir manuel şerit hibrite çevrilince sonuçları
+karşılaştırın. Eşleştirilmiş fark tablosunda güven aralığını okuyun. Temel günün
+doğrulamasında her şerit için Little yasasını ve kapanışta içeride kalan araçları gösterin.
+
 
 - Tek bir aracın veya tek bir günün sonucu ile bağımsız tekrar ortalamasını ayırın.
 - Kuyruk uzunluğunun zaman ortalaması, olay anlarındaki uzunlukların düz

@@ -21,6 +21,11 @@ sys.path.insert(0, str(ROOT / "src"))
 DATA = ROOT / "reports/experiment_rows.csv"
 
 
+def data_digest(path):
+    """Hash CSV content consistently on LF and CRLF checkouts."""
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
 def fingerprint():
     digest = hashlib.sha256()
     for name in ("vehicle.py", "booth.py", "plaza.py", "simulator.py"):
@@ -81,8 +86,10 @@ def main():
     grid = scenario_grid()
     mapping = {sc["scenario"]: sc for sc in grid}
     fields = []
+    cached_count = 0
     if DATA.exists() and not args.rebuild:
         rows, fields = read_rows()
+        cached_count = len(rows)
         groups = {name: sorted(r["seed"] for r in rows if r["scenario"] == name) for name in mapping}
         sizes = {len(seeds) for seeds in groups.values()}
         if len(sizes) != 1 or any(seeds != list(range(1, len(seeds) + 1)) for seeds in groups.values()):
@@ -117,7 +124,8 @@ def main():
         rows.extend(produce([(sc, seed) for sc in grid for seed in range(n + 1, target + 1)], args.workers))
         n = target
 
-    write_rows(rows, fields, grid)
+    if len(rows) != cached_count:
+        write_rows(rows, fields, grid)
     precision_path = ROOT / "reports/precision_checks.csv"
     with precision_path.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(checks[0]))
@@ -125,7 +133,7 @@ def main():
         writer.writerows(checks)
     metadata = {
         "model_sha256": fingerprint(),
-        "data_sha256": hashlib.sha256(DATA.read_bytes()).hexdigest(),
+        "data_sha256": data_digest(DATA),
         "scenarios": len(grid), "replications_per_scenario": n, "rows": len(rows),
         "pilot_n": 10, "confidence": .95, "relative_target": .10,
         "manual_and_hybrid_floor_seconds": 1.0, "etc_floor_seconds": .05,

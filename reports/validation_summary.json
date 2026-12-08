@@ -1,5 +1,5 @@
 {
-  "tests": 45,
+  "tests": 47,
   "failures": 0,
   "errors": 0,
   "skipped": 0,
@@ -11,21 +11,21 @@
       "plot_outputs": 1
     },
     "experiments.ipynb": {
-      "code_cells": 24,
+      "code_cells": 29,
       "isolated_without_project_package": false,
       "method": "fresh IPython process, inline Matplotlib, sequential code cells",
-      "plot_outputs": 6
+      "plot_outputs": 7
     },
     "term_project.ipynb": {
-      "code_cells": 29,
+      "code_cells": 30,
       "isolated_without_project_package": true,
       "method": "fresh IPython process, inline Matplotlib, sequential code cells",
-      "plot_outputs": 6
+      "plot_outputs": 7
     }
   },
   "experiment": {
-    "model_sha256": "bdd3ed01a4e8464996bbc4f4e7477b4041810a29ef36759442637118f93418cf",
-    "data_sha256": "50f1f4716ec4f22e308e555a30df35ca281308149b360d9b083ee5d223c088ab",
+    "model_sha256": "3a178dd8c76ddbc6907f88ccd5e888443fde2a090dcfc36aa561ef19f8025c24",
+    "data_sha256": "62534fb27da66fc613524aa9215ce863ebdd0122799ca8c8b4d370de8c9feb2e",
     "scenarios": 18,
     "replications_per_scenario": 127,
     "rows": 2286,
@@ -39,5 +39,9 @@
     "cache_verification": "all existing days",
     "analysis": "12-hour day; fixed peak 0-2h; drain=True; nominal individual t intervals"
   },
-  "limits": "Notebook code ran in fresh IPython processes; interactive Jupyter UI and the final team demo still require a manual check."
+  "environment": {
+    "python": "3.12.13",
+    "pandas": "3.0.5"
+  },
+  "limits": "The final notebook ran in isolation with its bundled package. The live interactive presentation still needs a team rehearsal."
 }

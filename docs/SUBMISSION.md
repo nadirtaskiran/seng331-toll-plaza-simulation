@@ -2,11 +2,16 @@
 
 Ana teslim notebook'u: `notebooks/term_project.ipynb`.
 
-Bu dosyada olay çizgesi, kaynak dosyalardan kopyalanmış gerçek SimPy kodu,
-deney yardımcıları, kayıtlı senaryo verileri, çalıştırılmış grafikler ve yorumlar
-bir arada bulunur. CSV verisi notebook'un içine sıkıştırılarak eklenmiştir;
-notebook dışarıdaki `tollplaza` paketine veya CSV dosyasına ihtiyaç duymadan
-çalıştırılarak kontrol edilmiştir. Sayısal paketlerin kurulu olması gerekir.
+Ana notebook ekibin elle çizdiği olay çizgesini, model varsayımlarını ve deney
+sonuçlarını içerir. SimPy kodu `src/tollplaza` paketinden gelir. Final notebook
+aynı paketi ve doğrulanmış senaryo verisini içinde taşır. Düzenlenebilir analiz
+dosyası `notebooks/experiments.ipynb` proje paketini doğrudan içe aktarır.
+
+4. bölümdeki deney tasarım matrisi 18 konfigürasyonun her biri için manuel, ETC
+ve hibrit şerit sayılarını, tekrar sayısını, bekleme ve sistemde kalma sürelerini,
+iki dakikadan uzun bekleyenlerin oranını ve kuyruk sonuçlarını gösterir.
+Yuvarlanmamış ortalamalar ve %95 güven aralığı yarı genişlikleri
+`reports/design_matrix.csv` dosyasındadır.
 
 ## Windows üzerinde proje kurulumu
 
