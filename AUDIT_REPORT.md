@@ -248,5 +248,8 @@ The submission combines PR #5 (`794a134`) with selected analysis from audited ma
 | `765241a` | C2 | Normalizes line endings for the scenario-data fingerprint and checks the model and data when packaging. |
 | `b8ba3ac` | D7, B6, E1–E4 | Adds the 18-row design matrix, full-day busy traces, per-lane and plaza Little’s law, closing and clearance counts, and peak-load comparisons. |
 | `9ff77e9` | A1, A3 | Embeds the original hand-drawn graph, uses package imports, and runs the final notebook in isolation with its bundled source and data. |
+| `69f1d20` | A4 | Excludes local installation metadata so clean and developer checkouts package the same files. |
 
 The [design matrix](reports/design_matrix.csv) contains 127 independent days per configuration. The [precision checks](reports/precision_checks.csv) cover both classes and all five lanes in every configuration. All 126 met their fixed pilot targets. The [validation summary](reports/validation_summary.json) records the test results and notebook executions. Replications include the entire 12-hour day from an empty start. The cohort clears after closing. No steady-state experiment or warm-up deletion is part of this design.
+
+The local merge `9c3d15b` preserves both branch histories. A fresh Jupyter kernel executed the packaged notebook alone in 20.0 seconds (30 code cells, no cell errors or stderr). The Windows kernel launcher emitted transport and event-loop warnings. All 47 tests passed under Python 3.12 with pandas 3.0.5. Both the working checkout and a fresh LF snapshot produced the same 46 delivery files, with equal content after line-ending normalization.
