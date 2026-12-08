@@ -1,0 +1,16 @@
+{
+  "model_sha256": "bdd3ed01a4e8464996bbc4f4e7477b4041810a29ef36759442637118f93418cf",
+  "data_sha256": "50f1f4716ec4f22e308e555a30df35ca281308149b360d9b083ee5d223c088ab",
+  "scenarios": 18,
+  "replications_per_scenario": 127,
+  "rows": 2286,
+  "pilot_n": 10,
+  "confidence": 0.95,
+  "relative_target": 0.1,
+  "manual_and_hybrid_floor_seconds": 1.0,
+  "etc_floor_seconds": 0.05,
+  "targets_fixed_from_pilot": true,
+  "all_wait_targets_met": true,
+  "cache_verification": "all existing days",
+  "analysis": "12-hour day; fixed peak 0-2h; drain=True; nominal individual t intervals"
+}

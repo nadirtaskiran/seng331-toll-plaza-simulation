@@ -3,6 +3,27 @@
 SimPy discrete-event simulation of a highway toll plaza with mixed manual / ETC lanes
 (Modelling & Simulation course project).
 
+## Final submission
+
+Open `notebooks/term_project.ipynb` for the complete event graph, inline SimPy
+implementation, checked scenario data, executed plots and analysis. It was
+executed in a fresh IPython process without importing the local model package.
+The notebook bundles its scenario data; the repository also supplies the live
+animation, tests and reproducible build scripts.
+
+Windows setup and opening the final notebook:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[notebook,dev]"
+.\.venv\Scripts\python.exe -m jupyterlab notebooks/term_project.ipynb
+```
+
+See `docs/SUBMISSION.md` for delivery/reproduction steps and `docs/DEMO_GUIDE.md`
+for the group demo. `reports/precision_checks.csv` reports the achieved target
+for both payment classes and every individual booth; the pilot estimate alone
+is not treated as proof that the final interval is narrow enough.
+
 - Problem statement: [`docs/problem_description.md`](docs/problem_description.md)
 - Event graph: [`docs/event_graph.md`](docs/event_graph.md) (original hand-drawn: `docs/assets/event_graph_handdrawn.jpg`)
 
@@ -91,7 +112,7 @@ default 600 seconds is a short demonstration; use `--duration 43200` for a full 
 | ETC adoption rate | `etc_adoption_rate` |
 | Lane configuration (hybrid lane) | `num_hybrid` (reduce `num_manual` by one to keep total lanes fixed) |
 | Peak-hour intensity | `peak_mean` (mean interarrival seconds; lower means heavier traffic) |
-| Maintenance closure | one fewer booth, e.g. `num_manual - 1` or `num_etc - 1` |
+| Reduced daily capacity | one fewer booth, e.g. `num_manual - 1`; timed maintenance is not implemented |
 
 Visualization hooks: `Simulator(on_event=callback)` with `callback(event, time, vehicle, booth)`,
 `sim.build()` then `sim.run(until=t)` to step, and `sim.snapshot()` for live lane state.

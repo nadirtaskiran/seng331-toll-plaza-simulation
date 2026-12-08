@@ -181,7 +181,14 @@ class TollPlazaViewer:
         self.animation = None
         self.motion = MotionLayout(self.VISIBLE_QUEUE)
         self.visual_time = 0.0
+        self._lane_signature = None
+        self._lane_artists = {}
+        self._car_artists = {}
+        self._blitting = False
+        self._background = None
         self.fig = plt.figure(figsize=(13, 7), facecolor="#f4f7fb")
+        self.canvas = self.fig.canvas
+        self._closed = False
         self.ax = self.fig.add_axes([0.06, 0.24, 0.88, 0.535])
         self.fig.suptitle("TOLL PLAZA", x=0.06, y=0.97, ha="left",
                           fontsize=24, fontweight="bold", color="#17263b")
@@ -223,6 +230,7 @@ class TollPlazaViewer:
         self.state.reset()
         self.motion = MotionLayout(self.VISIBLE_QUEUE)
         self.visual_time = 0.0
+        self._lane_signature = None
         self.running = True
         self.pause_button.label.set_text("Pause")
         self.render()
@@ -246,27 +254,39 @@ class TollPlazaViewer:
 
     def _draw_car(self, x, y, vehicle_id, kind):
         from matplotlib.patches import FancyBboxPatch, Rectangle
+        from matplotlib.transforms import Affine2D
 
         colour = self.COLOURS[kind]
-        self.ax.add_patch(FancyBboxPatch(
-            (x - 0.62, y - 0.20), 1.24, 0.40,
+        # Keep a car's artists, moving their shared transform on later frames.
+        offset = Affine2D().translate(x, y)
+        transform = offset + self.ax.transData
+        body = FancyBboxPatch(
+            (-0.62, -0.20), 1.24, 0.40,
             boxstyle="round,pad=0.02,rounding_size=0.10",
-            facecolor=colour, edgecolor="#17263b", linewidth=1.1, zorder=3))
-        for wheel_x in (x - 0.43, x + 0.30):
-            for wheel_y in (y - 0.25, y + 0.19):
-                self.ax.add_patch(Rectangle((wheel_x, wheel_y), 0.18, 0.06,
-                                            facecolor="#17263b", zorder=4))
-        self.ax.text(x, y, str(vehicle_id), ha="center", va="center",
-                     fontsize=8, color="#17263b", zorder=5)
+            facecolor=colour, edgecolor="#17263b", linewidth=1.1, zorder=3,
+            transform=transform)
+        self.ax.add_patch(body)
+        artists = [body]
+        for wheel_x in (-0.43, 0.30):
+            for wheel_y in (-0.25, 0.19):
+                wheel = Rectangle((wheel_x, wheel_y), 0.18, 0.06,
+                                  facecolor="#17263b", zorder=4, transform=transform)
+                self.ax.add_patch(wheel)
+                artists.append(wheel)
+        artists.append(self.ax.text(0, 0, str(vehicle_id), ha="center", va="center",
+                                   fontsize=8, color="#17263b", zorder=5,
+                                   transform=transform))
+        for artist in artists:
+            artist.set_animated(self._blitting)
+        return offset, artists
 
-    def render(self):
+    def _build_lanes(self, lanes):
+        """Create road furniture once, rather than clearing the axes each frame."""
         from matplotlib.patches import Rectangle
 
-        lanes = self.state.snapshot()
-        self.visual_time = max(self.visual_time, self.state.time)
-        self.motion.update(self.state, lanes, self.visual_time)
-        results = self.state.results()
         self.ax.clear()
+        self._lane_artists.clear()
+        self._car_artists.clear()
         self.ax.set_xlim(-3.8, 29.2)
         self.ax.set_ylim(-0.65, len(lanes) - 0.35)
         self.ax.set_axis_off()
@@ -282,24 +302,52 @@ class TollPlazaViewer:
             label = {"MANUAL": "CASH / CARD", "ETC": "ETC TAG", "HYBRID": "CASH/CARD + ETC"}[lane["type"]]
             self.ax.text(-0.4, y - 0.20, label,
                          ha="right", fontsize=8, color="#62738a")
-            self.ax.add_patch(Rectangle((19.1, y - 0.37), 1.2, 0.74,
-                                        facecolor="#df7d79" if lane["busy"] else "#8dceb5",
-                                        edgecolor="#62738a"))
+            gate = Rectangle((19.1, y - 0.37), 1.2, 0.74,
+                             facecolor="#8dceb5", edgecolor="#62738a")
+            self.ax.add_patch(gate)
             self.ax.text(19.7, y, "HYBRID" if lane["type"] == "HYBRID" else "TOLL",
                          ha="center", va="center", fontsize=7)
-            self.ax.text(26.1, y + 0.08, "BUSY" if lane["busy"] else "IDLE",
-                         fontsize=9, fontweight="bold", color="#17263b")
-            self.ax.text(26.1, y - 0.20, f"Waiting: {lane['queue_length']}",
-                         fontsize=9, color="#46576d")
+            status = self.ax.text(26.1, y + 0.08, "",
+                                  fontsize=9, fontweight="bold", color="#17263b")
+            waiting = self.ax.text(26.1, y - 0.20, "", fontsize=9, color="#46576d")
             self.ax.annotate("", xy=(25.4, y), xytext=(22, y),
                              arrowprops={"arrowstyle": "->", "color": "#a9b8c9"})
+            hidden = self.ax.text(0.25, y, "", fontsize=9, color="#17263b")
+            self._lane_artists[lane["booth_id"]] = (gate, status, waiting, hidden)
+            for artist in (gate, status, waiting, hidden):
+                artist.set_animated(self._blitting)
+
+    def render(self):
+        lanes = self.state.snapshot()
+        self.visual_time = max(self.visual_time, self.state.time)
+        self.motion.update(self.state, lanes, self.visual_time)
+        results = self.state.results()
+        signature = tuple((lane["booth_id"], lane["type"]) for lane in lanes)
+        if signature != self._lane_signature:
+            self._build_lanes(lanes)
+            self._lane_signature = signature
+
+        for lane in lanes:
+            gate, status, waiting, hidden_text = self._lane_artists[lane["booth_id"]]
+            gate.set_facecolor("#df7d79" if lane["busy"] else "#8dceb5")
+            status.set_text("BUSY" if lane["busy"] else "IDLE")
+            waiting.set_text(f"Waiting: {lane['queue_length']}")
             hidden = lane["queue_length"] - self.VISIBLE_QUEUE
-            if hidden > 0:
-                self.ax.text(0.25, y, f"+{hidden}", fontsize=9, color="#17263b")
+            hidden_text.set_text(f"+{hidden}" if hidden > 0 else "")
+
+        for vid in self._car_artists.keys() - self.motion.cars.keys():
+            _, artists = self._car_artists.pop(vid)
+            for artist in artists:
+                artist.remove()
 
         lane_y = {lane["booth_id"]: len(lanes) - row - 1 for row, lane in enumerate(lanes)}
         for vid, car in self.motion.cars.items():
-            self._draw_car(car.position(self.visual_time), lane_y[car.booth_id], vid, car.kind)
+            x, y = car.position(self.visual_time), lane_y[car.booth_id]
+            if vid not in self._car_artists:
+                self._car_artists[vid] = self._draw_car(x, y, vid, car.kind)
+            else:
+                offset, _ = self._car_artists[vid]
+                offset.clear().translate(x, y)
 
         config = "2 manual + 2 ETC + 1 hybrid" if self.state.hybrid else "3 manual + 2 ETC"
         self.config_text.set_text(f"Live SimPy state  |  {config}  |  Seed {self.state.seed}")
@@ -338,13 +386,80 @@ class TollPlazaViewer:
                 self.pause_button.label.set_text("Finished")
         return []
 
+    def _dynamic_artists(self):
+        artists = [self.config_text, self.peak_text, self.stats_text, self.phase_text,
+                   self.pause_button.label]
+        for lane in self._lane_artists.values():
+            artists.extend(lane)
+        for _, car in self._car_artists.values():
+            artists.extend(car)
+        return sorted(artists, key=lambda artist: artist.get_zorder())
+
+    def _draw_dynamic(self):
+        for artist in self._dynamic_artists():
+            self.fig.draw_artist(artist)
+
+    def _cache_background(self, event):
+        # Draw events also occur after resize, zoom and widget redraws. Recapture
+        # the entire figure because the changing counters sit outside the lanes.
+        if event.canvas.is_saving():
+            self._background = None
+            # Axes include animated artists when saving; figure-level texts need
+            # drawing explicitly into the export renderer.
+            for artist in (self.config_text, self.peak_text, self.stats_text, self.phase_text):
+                artist.draw(event.renderer)
+            return
+        if self._closed or event.canvas is not self.canvas:
+            return
+        self._background = self.canvas.copy_from_bbox(self.fig.bbox)
+        self._draw_dynamic()
+
+    def _enable_blitting(self):
+        self._blitting = True
+        for artist in self._dynamic_artists():
+            artist.set_animated(True)
+        self.fig.canvas.mpl_connect("draw_event", self._cache_background)
+        self.fig.canvas.draw()
+
+    def _paint(self):
+        # Exporting temporarily replaces Figure.canvas; a queued GUI timer must
+        # never blit into that temporary canvas, or into a closed window.
+        if self._closed or self.fig.canvas is not self.canvas or self.canvas.is_saving():
+            return
+        if self._background is None:
+            self.canvas.draw_idle()
+            return
+        self.canvas.restore_region(self._background)
+        self._draw_dynamic()
+        self.canvas.blit(self.fig.bbox)
+
+    def _tick(self):
+        if (self.running and not self._closed and self.fig.canvas is self.canvas
+                and not self.canvas.is_saving()):
+            self.frame(0)
+            self._paint()
+
+    def _on_close(self, event):
+        self._closed = True
+        self.running = False
+        self._background = None
+        if self.animation is not None:
+            self.animation.stop()
+
     def show(self):
         import matplotlib.pyplot as plt
-        from matplotlib.animation import FuncAnimation
 
-        self.animation = FuncAnimation(self.fig, self.frame, init_func=self.render,
-                                       interval=self.INTERVAL_MS, blit=False,
-                                       cache_frame_data=False)
+        if self.fig.canvas.supports_blit:
+            self._enable_blitting()
+            self.animation = self.fig.canvas.new_timer(interval=self.INTERVAL_MS)
+            self.animation.add_callback(self._tick)
+            self.fig.canvas.mpl_connect("close_event", self._on_close)
+            self.animation.start()
+        else:
+            from matplotlib.animation import FuncAnimation
+            self.animation = FuncAnimation(self.fig, self.frame, init_func=self.render,
+                                           interval=self.INTERVAL_MS, blit=False,
+                                           cache_frame_data=False)
         plt.show()
 
 
