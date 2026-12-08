@@ -29,6 +29,7 @@ def main():
     for directory in ("src", "visualization", "notebooks", "docs", "tests", "reports", "scripts"):
         files.extend(p for p in (ROOT / directory).rglob("*") if p.is_file()
                      and not {"__pycache__", ".ipynb_checkpoints"}.intersection(p.parts)
+                     and not any(part.endswith(".egg-info") for part in p.relative_to(ROOT).parts)
                      and p.suffix != ".pyc")
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for file in sorted(set(files)):
