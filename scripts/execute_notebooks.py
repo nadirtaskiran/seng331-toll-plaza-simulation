@@ -21,20 +21,12 @@ def execute(path, isolated=False):
     from IPython.utils.capture import capture_output
 
     os.environ["MPLBACKEND"] = "module://matplotlib_inline.backend_inline"
-    os.environ.setdefault("MPLCONFIGDIR", str(ROOT.parent / "tmp/animation-mpl"))
     sandbox = None
     original_cwd = Path.cwd()
     if isolated:
-        isolation_root = (ROOT.parent / "tmp").resolve()
-        isolation_root.mkdir(exist_ok=True)
-        sandbox = tempfile.TemporaryDirectory(prefix="seng331-notebook-", dir=isolation_root)
+        sandbox = tempfile.TemporaryDirectory(prefix="seng331-notebook-")
         os.chdir(sandbox.name)
-        class NoLocalPackage:
-            def find_spec(self, fullname, path=None, target=None):
-                if fullname == "tollplaza" or fullname.startswith("tollplaza."):
-                    raise ModuleNotFoundError("The portable notebook must use its inline model.")
-                return None
-        sys.meta_path.insert(0, NoLocalPackage())
+        sys.path[:] = [p for p in sys.path if not Path(p).resolve().is_relative_to(ROOT)]
     else:
         os.chdir(path.parent)
     nb = nbformat.read(path, as_version=4)
@@ -67,6 +59,11 @@ def execute(path, isolated=False):
             cell.execution_count = executed
             if executed % 5 == 0:
                 print(f"{path.name}: {executed} cells complete", flush=True)
+        if isolated:
+            model_dir = Path(shell.user_ns["_package_directory"].name)
+            imported_from = Path(sys.modules["tollplaza"].__file__)
+            if model_dir not in imported_from.parents:
+                raise RuntimeError(f"Final notebook imported the model from {imported_from}")
         nb.metadata["execution_validation"] = {
             "method": "fresh IPython process, inline Matplotlib, sequential code cells",
             "code_cells": executed, "plot_outputs": images,
@@ -79,8 +76,6 @@ def execute(path, isolated=False):
         shell.reset(new_session=False)
         os.chdir(original_cwd)
         if sandbox is not None:
-            if Path(sandbox.name).resolve().parent != isolation_root:
-                raise RuntimeError("Refusing cleanup outside the notebook isolation directory.")
             sandbox.cleanup()
 
 
