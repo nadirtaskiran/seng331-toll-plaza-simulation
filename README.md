@@ -5,11 +5,20 @@ SimPy discrete-event simulation of a highway toll plaza with mixed manual / ETC 
 
 ## Final submission
 
-Open `notebooks/term_project.ipynb` for the complete event graph, inline SimPy
-implementation, checked scenario data, executed plots and analysis. It was
-executed in a fresh IPython process without importing the local model package.
-The notebook bundles its scenario data; the repository also supplies the live
-animation, tests and reproducible build scripts.
+Open **[`notebooks/term_project.ipynb`](notebooks/term_project.ipynb)** for the
+submission. It imports the bundled project package and includes the verified scenario
+days, so the notebook also runs on its own. The editable analysis in
+[`notebooks/experiments.ipynb`](notebooks/experiments.ipynb) imports from `src/tollplaza`.
+
+Start with the experiment walkthrough and the team's hand-drawn graph. Baseline
+validation checks Little's law for each lane and the plaza, vehicle conservation,
+and utilization. Section 4's **design matrix** shows all 18 configurations, their
+actual lane counts and the measured outcomes with 95% intervals.
+[`reports/design_matrix.csv`](reports/design_matrix.csv) contains the unrounded means
+and interval half-widths (`_hw`). Wait and residence times use seconds. The CSV
+stores the share waiting over 120 seconds as a fraction, and the notebook displays
+a percentage. Each day starts empty, includes the two-hour peak and closes after
+12 hours. Cohort delays include clearance after closing.
 
 Windows setup and opening the final notebook:
 
