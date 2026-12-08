@@ -47,8 +47,10 @@ def main():
             cell.source = cell.source.split("**Run the analysis.**")[0].rstrip()
             cell.source = cell.source.replace("# Highway toll plaza experiments",
                 "# SENG 331 · Project 14\n## Highway toll plaza with mixed payment lanes\n\n"
-                "Nadir Efe Taşkıran (animation and validation), Emre Alay (experiments and output analysis), "
-                "Emmanuel Alabi (simulation engine and event graph).")
+                "**Team 29**\n\n"
+                "- Nadir Efe Taşkıran — **230201049** — Animation and validation\n"
+                "- Emre Alay — **230201007** — Experiments and output analysis\n"
+                "- Emmanuel Alabi — **230204904** — Simulation engine and event graph")
             cell.source += ("\n\n**Run the submission.** Install SimPy, NumPy, pandas, SciPy and Matplotlib in your "
                             "Jupyter kernel, then restart and run all cells. The notebook imports its bundled copy "
                             "of the project package and includes the verified scenario data. Opening and the peak "

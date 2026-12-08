@@ -3,6 +3,12 @@
 SimPy discrete-event simulation of a highway toll plaza with mixed manual / ETC lanes
 (Modelling & Simulation course project).
 
+**Team 29 · Project P14**
+
+- Nadir Efe Taşkıran — **230201049** — Animation and validation
+- Emre Alay — **230201007** — Experiments and output analysis
+- Emmanuel Alabi — **230204904** — Simulation engine and event graph
+
 ## Final submission
 
 Open **[`notebooks/term_project.ipynb`](notebooks/term_project.ipynb)** for the
